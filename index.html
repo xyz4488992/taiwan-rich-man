@@ -711,8 +711,12 @@
     let audioCtx = null;
     const BGM_CHORDS = [
       [261.63, 329.63, 392.00, 493.88, 587.33], // Cmaj9
+      [246.94, 293.66, 392.00, 493.88, 587.33], // G/B
       [220.00, 261.63, 329.63, 392.00, 440.00], // Am7
+      [164.81, 246.94, 329.63, 392.00, 493.88], // Em7
       [174.61, 220.00, 261.63, 329.63, 392.00], // Fmaj9
+      [164.81, 261.63, 329.63, 392.00, 523.25], // C/E
+      [146.83, 220.00, 261.63, 329.63, 440.00], // Dm9
       [196.00, 246.94, 293.66, 329.63, 392.00]  // G6
     ];
     function playSoftBGMNote(freq, dur = 0.85, vol = 0.018) {
@@ -753,15 +757,28 @@
     let setupBgmTimer = null;
     let setupBgmStep = 0;
     const SETUP_MELODY = [
+      // Bar 1 (C - G)
       523.25, 659.25, 783.99, 659.25, 880.00, 783.99, 659.25, 587.33,
-      523.25, 587.33, 659.25, 783.99, 1046.50, 880.00, 783.99, 659.25
+      523.25, 587.33, 659.25, 783.99, 880.00, 783.99, 659.25, 587.33,
+      // Bar 2 (Am - F)
+      659.25, 783.99, 880.00, 783.99, 1046.50, 880.00, 783.99, 659.25,
+      587.33, 659.25, 783.99, 659.25, 587.33, 523.25, 493.88, 587.33,
+      // Bar 3 (C - Em)
+      523.25, 659.25, 783.99, 1046.50, 987.77, 880.00, 783.99, 659.25,
+      659.25, 783.99, 880.00, 987.77, 880.00, 783.99, 659.25, 587.33,
+      // Bar 4 (F - G - C resolve)
+      698.46, 880.00, 1046.50, 880.00, 783.99, 659.25, 587.33, 659.25,
+      783.99, 880.00, 987.77, 1046.50, 880.00, 783.99, 659.25, 523.25
     ];
-    const SETUP_BASS = [130.81, 130.81, 196.00, 196.00, 220.00, 220.00, 174.61, 196.00];
+    const SETUP_BASS = [
+      130.81, 130.81, 196.00, 196.00, 220.00, 220.00, 174.61, 174.61,
+      130.81, 130.81, 164.81, 164.81, 174.61, 196.00, 130.81, 196.00
+    ];
     const SETUP_CHORDS = [
-      [261.63, 329.63, 392.00],
-      [196.00, 246.94, 293.66],
-      [220.00, 261.63, 329.63],
-      [174.61, 220.00, 261.63]
+      [261.63, 329.63, 392.00], [196.00, 246.94, 293.66],
+      [220.00, 261.63, 329.63], [174.61, 220.00, 261.63],
+      [261.63, 329.63, 392.00], [164.81, 246.94, 329.63],
+      [174.61, 220.00, 261.63], [196.00, 246.94, 392.00]
     ];
     function startSetupBGM() {
       if (setupBgmTimer || !soundOn || !bgmOn || game.phase !== 'setup' || quizBgmTimer) return;
@@ -770,7 +787,7 @@
         const ctx = getAC();
         if (!ctx || ctx.state === 'suspended') return;
         const now = ctx.currentTime;
-        const step = setupBgmStep % 16;
+        const step = setupBgmStep % 64;
 
         // Bright youthful pluck melody
         const mOsc = ctx.createOscillator(), mFilt = ctx.createBiquadFilter(), mGain = ctx.createGain();
@@ -788,7 +805,7 @@
         if (step % 2 === 0) {
           const bOsc = ctx.createOscillator(), bGain = ctx.createGain();
           bOsc.type = 'sine';
-          const bFreq = SETUP_BASS[Math.floor(step / 2) % SETUP_BASS.length];
+          const bFreq = SETUP_BASS[Math.floor(step / 4) % SETUP_BASS.length];
           bOsc.frequency.setValueAtTime(step % 4 === 2 ? bFreq * 1.5 : bFreq, now);
           bGain.gain.setValueAtTime(0.001, now);
           bGain.gain.linearRampToValueAtTime(0.032, now + 0.015);
@@ -798,8 +815,8 @@
         }
 
         // Warm pop chord pad every 4 steps
-        if (step % 4 === 0) {
-          const ch = SETUP_CHORDS[Math.floor(step / 4) % SETUP_CHORDS.length];
+        if (step % 8 === 0) {
+          const ch = SETUP_CHORDS[Math.floor(step / 8) % SETUP_CHORDS.length];
           ch.forEach(cf => {
             const cOsc = ctx.createOscillator(), cGain = ctx.createGain();
             cOsc.type = 'sine';
@@ -824,10 +841,23 @@
     let monopolyBgmTimer = null;
     let monopolyBgmStep = 0;
     const MONO_LEAD = [
+      // Section A (G - Em)
       392.00, 493.88, 587.33, 659.25, 587.33, 493.88, 440.00, 493.88,
-      523.25, 659.25, 783.99, 659.25, 587.33, 493.88, 440.00, 392.00
+      523.25, 659.25, 783.99, 659.25, 587.33, 493.88, 440.00, 392.00,
+      // Section B (C - D)
+      523.25, 659.25, 783.99, 880.00, 783.99, 659.25, 587.33, 659.25,
+      587.33, 739.99, 880.00, 783.99, 659.25, 587.33, 493.88, 440.00,
+      // Section A' (G - Bm)
+      392.00, 493.88, 587.33, 783.99, 659.25, 587.33, 493.88, 440.00,
+      493.88, 587.33, 739.99, 880.00, 783.99, 659.25, 587.33, 493.88,
+      // Section C (C - D - G turnaround)
+      523.25, 587.33, 659.25, 783.99, 880.00, 783.99, 659.25, 587.33,
+      783.99, 739.99, 659.25, 587.33, 493.88, 440.00, 440.00, 392.00
     ];
-    const MONO_BASS = [196.00, 196.00, 164.81, 164.81, 130.81, 146.83, 196.00, 146.83];
+    const MONO_BASS = [
+      196.00, 196.00, 164.81, 164.81, 130.81, 130.81, 146.83, 146.83,
+      196.00, 196.00, 246.94, 246.94, 130.81, 146.83, 196.00, 146.83
+    ];
     function startMonopolyBGM() {
       if (monopolyBgmTimer || !soundOn || !bgmOn || game.phase !== 'monopoly' || quizBgmTimer) return;
       monopolyBgmTimer = setInterval(() => {
@@ -835,10 +865,10 @@
         const ctx = getAC();
         if (!ctx || ctx.state === 'suspended') return;
         const now = ctx.currentTime;
-        const step = monopolyBgmStep % 16;
+        const step = monopolyBgmStep % 64;
 
         // Energetic upbeat synth-pluck melody (skip occasional step for funky bounce)
-        if (step !== 7 && step !== 15) {
+        if (step % 16 !== 7 && step % 16 !== 15) {
           const mOsc = ctx.createOscillator(), mFilt = ctx.createBiquadFilter(), mGain = ctx.createGain();
           mOsc.type = 'sawtooth';
           mOsc.frequency.setValueAtTime(MONO_LEAD[step], now);
@@ -856,7 +886,7 @@
         if (step % 2 === 0) {
           const bOsc = ctx.createOscillator(), bGain = ctx.createGain();
           bOsc.type = 'triangle';
-          const bFreq = MONO_BASS[Math.floor(step / 2) % MONO_BASS.length];
+          const bFreq = MONO_BASS[Math.floor(step / 4) % MONO_BASS.length];
           bOsc.frequency.setValueAtTime(step % 4 === 0 ? bFreq : bFreq * 1.25, now);
           bGain.gain.setValueAtTime(0.001, now);
           bGain.gain.linearRampToValueAtTime(step % 4 === 0 ? 0.048 : 0.030, now + 0.012);
@@ -1837,7 +1867,7 @@
         const stageQEl = document.getElementById('quiz-stage-root');
         if (stageQEl) stageQEl.innerHTML = quizHtml;
         else openModal(`📝 購地問答｜${n.county} ${n.town}`, quizHtml, { lockClose: true });
-        startQuizBGM();
+        // Keep Monopoly BGM flowing continuously without interrupting/restarting per tile
         let remainSec = 15;
         quizTimerId = setInterval(() => {
           if (locked) { clearQuizTimer(); return; }
