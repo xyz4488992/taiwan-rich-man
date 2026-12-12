@@ -1256,9 +1256,9 @@
       `).join('');
     }
 
-    function createCharacter(idx, isAI, customName, forceSSR = false, srBoost = false) {
+    function createCharacter(idx, isAI, customName, forceSSR = false, srBoost = false, customGender = null) {
       const origin = sampleBirthTown();
-      const gender = Math.random() < 0.51 ? '男' : '女';
+      const gender = customGender || (Math.random() < 0.51 ? '男' : '女');
       const looks = clamp(50 + randn() * 18, 15, 98);
       const familyIncome = Math.max(24, Math.min(720, Math.round(origin.inc * Math.exp(0.58 * randn()))));
       const wealthScore = clamp(20 + (familyIncome / 3.2), 12, 98);
@@ -1765,6 +1765,7 @@
                 <button id="btn-quiz-finish" type="button" class="w-full py-3.5 rounded-xl ${passed ? 'bg-emerald-500 hover:bg-emerald-400 text-slate-950' : 'bg-slate-700 hover:bg-slate-600 text-white'} font-black text-base sm:text-lg shadow-lg transition">
                   ${passed ? `🏠 確認成交（-${finalPrice} 萬元）` : '確認並結束回合'}
                 </button>
+                <div class="text-xs sm:text-sm font-bold text-amber-300/95">⏱️ 結算畫面將於 3 秒後自動關閉並繼續遊戲（也可直接點擊上方按鈕）</div>
               </div>
             </div>
           `;
@@ -3376,7 +3377,8 @@
           if (d.tileKind === 'chance') return '❓ 機會卡';
           if (d.tileKind === 'rest') return '☕ 驛站';
           if (d.ownerId != null) {
-            const ownerTag = d.ownerId === 0 ? '你' : `AI${d.ownerId}`;
+            const ownerPlayer = game.players.find(pl => pl.id === d.ownerId);
+            const ownerTag = d.ownerId === 0 ? '你' : (ownerPlayer ? ownerPlayer.name : `AI${d.ownerId}`);
             const tierIcons = ['', '🏠', '🏢', '🏰', '👑'];
             const icon = tierIcons[Math.min(4, Math.max(1, d.level))] || '🏠';
             return `${ownerTag} ${icon}Lv.${d.level} · ${d.county}`;
@@ -3523,7 +3525,7 @@
       groups.select('.tok-bg').attr('fill', d => d.color).attr('stroke', '#ffffff');
       groups.select('.tok-emoji').text(d => (VEHICLES.find(v => v.id === d.vehicleId) || VEHICLES[0]).icon);
       groups.select('.tok-tag').attr('fill', d => d.color).attr('stroke', '#060b16').attr('stroke-width', '2.5px').attr('paint-order', 'stroke')
-        .text(d => d.isAI ? `AI${d.id}` : '你');
+        .text(d => d.isAI ? (d.name || `AI${d.id}`) : '你');
 
       // Render tokens ABOVE the tile (gy - 56) so district name, trait, and rent remain 100% readable
       const gGroups = gridTokensLayer.selectAll('g.grid-token')
@@ -4011,14 +4013,45 @@
 
     function simulateAINurturing(ai) {
       const eduRoll = Math.random();
-      const targetAge = eduRoll < 0.22 ? 18 : eduRoll < 0.78 ? 22 : 24;
+      const targetAge = eduRoll < 0.16 ? 18 : eduRoll < 0.72 ? 22 : 24;
       const targetEdu = targetAge === 18 ? '高中畢業' : targetAge === 22 ? '大學畢業' : '研究所畢業';
+      const archetypes = ['scholar', 'social', 'investor', 'balanced'];
+      const arch = archetypes[Math.floor(Math.random() * archetypes.length)];
+      ai._aiArchetype = arch;
       ai.age = targetAge;
-      ai.inner.intel = clampInner(ai.inner.intel + (targetAge - 16) * 2.2 + randn() * 6);
-      ai.inner.social = clampInner(ai.inner.social + randn() * 10 + 6);
-      ai.inner.finIQ = clampInner(ai.inner.finIQ + randn() * 10 + 8);
-      ai.outer.charm = clamp(ai.outer.charm + randn() * 8 + 6);
-      ai.outer.stamina = clamp(ai.outer.stamina + randn() * 8);
+      ai._startMonoAge = targetAge;
+
+      // Simulate 18~24 years of real nurturing events, dice rolls & school exams
+      const yearsFactor = targetAge === 24 ? 1.18 : targetAge === 22 ? 1.0 : 0.78;
+      const rarityEffort = ai.rarity === 'SSR' ? 1.12 : ai.rarity === 'SR' ? 1.06 : ai.rarity === 'R' ? 1.0 : 0.96;
+      const mult = yearsFactor * rarityEffort;
+
+      const archGain = {
+        intel: arch === 'scholar' ? 34 : arch === 'balanced' ? 25 : 19,
+        social: arch === 'social' ? 33 : arch === 'balanced' ? 24 : 18,
+        mindset: arch === 'scholar' || arch === 'investor' ? 25 : 20,
+        morality: 14,
+        luck: 16,
+        finIQ: arch === 'investor' ? 35 : arch === 'balanced' ? 24 : 18,
+        stamina: arch === 'social' ? 18 : 13,
+        charm: arch === 'social' ? 23 : 16
+      };
+
+      ai.inner.intel = clampInner(ai.inner.intel + Math.round(archGain.intel * mult + randn() * 5));
+      ai.inner.social = clampInner(ai.inner.social + Math.round(archGain.social * mult + randn() * 5));
+      ai.inner.mindset = clampInner(ai.inner.mindset + Math.round(archGain.mindset * mult + randn() * 5));
+      ai.inner.morality = clampInner(ai.inner.morality + Math.round(archGain.morality * mult + randn() * 6));
+      ai.inner.luck = clampInner(ai.inner.luck + Math.round(archGain.luck * mult + randn() * 6));
+      ai.inner.finIQ = clampInner(ai.inner.finIQ + Math.round(archGain.finIQ * mult + randn() * 5));
+      ai.outer.stamina = clamp(ai.outer.stamina + Math.round(archGain.stamina * mult + randn() * 5));
+      ai.outer.charm = clamp(ai.outer.charm + Math.round(archGain.charm * mult + randn() * 5));
+      ai.outer.health = clamp(Math.max(76, ai.outer.health + Math.round(randn() * 5)));
+
+      // Simulated school admission salary bonus & youth savings (part-time / scholarships)
+      const eduBonusBase = targetAge === 24 ? 12 : targetAge === 22 ? 7 : 3;
+      ai.schoolSalaryBonus = Math.max(2, Math.round(eduBonusBase + (ai.inner.intel - 70) * 0.14 + Math.random() * 4));
+      ai.cash = Math.max(15, Math.round(20 + (ai.inner.finIQ - 50) * 0.65 + Math.random() * 25));
+
       finalizeCareerAndEnterMonopoly(ai, targetEdu);
     }
 
@@ -4209,7 +4242,7 @@
         <div class="rounded-2xl bg-slate-900/80 border border-slate-700/70 p-4 space-y-3">
           <div class="space-y-1.5">
             <label for="input-player-name" class="block text-sm font-extrabold text-white">角色名稱設定</label>
-            <input id="input-player-name" type="text" maxlength="12" value="${(game.customPlayerName || '').replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;')}" placeholder="輸入你的角色名稱（留空預設：你（主角））" class="w-full px-3 py-2 rounded-xl bg-slate-950/90 border border-slate-700 focus:border-sky-400 focus:outline-none text-sm text-white font-bold placeholder:text-slate-500" />
+            <input id="input-player-name" type="text" maxlength="12" value="${(game.customPlayerName || '').replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;')}" placeholder="輸入你的角色名稱（留空預設：你（主角））" class="w-full px-3 py-2 rounded-xl bg-slate-950/90 border border-slate-700 focus:border-sky-400 focus:outline-none text-base text-white font-bold placeholder:text-slate-500 placeholder:text-sm" />
           </div>
           <div class="text-sm font-extrabold text-white pt-1">選擇對戰模式與人數（4～6 人）</div>
           <div class="grid grid-cols-2 gap-2">
@@ -4772,18 +4805,26 @@
       // Reset players to [player] before spawning AI opponents (prevents any duplicates)
       game.players = [p];
       const AI_NAME_POOL = [
-        '阿明', '怡君', '志豪', '雅婷', '家豪', '佩珊',
-        '冠宇', '佳穎', '承翰', '思穎', '宇軒', '詩涵',
-        '柏翰', '欣怡', '俊傑', '宜臻', '宗翰', '韻如',
-        '書豪', '婉婷', '宏達', '品妍', '建宏', '心瑜'
-      ].filter(n => n !== p.name);
+        { name: '阿明', gender: '男' }, { name: '怡君', gender: '女' },
+        { name: '志豪', gender: '男' }, { name: '雅婷', gender: '女' },
+        { name: '家豪', gender: '男' }, { name: '佩珊', gender: '女' },
+        { name: '冠宇', gender: '男' }, { name: '佳穎', gender: '女' },
+        { name: '承翰', gender: '男' }, { name: '思穎', gender: '女' },
+        { name: '宇軒', gender: '男' }, { name: '詩涵', gender: '女' },
+        { name: '柏翰', gender: '男' }, { name: '欣怡', gender: '女' },
+        { name: '俊傑', gender: '男' }, { name: '宜臻', gender: '女' },
+        { name: '宗翰', gender: '男' }, { name: '韻如', gender: '女' },
+        { name: '書豪', gender: '男' }, { name: '婉婷', gender: '女' },
+        { name: '宏達', gender: '男' }, { name: '品妍', gender: '女' },
+        { name: '建宏', gender: '男' }, { name: '心瑜', gender: '女' }
+      ].filter(item => item.name !== p.name);
       for (let i = AI_NAME_POOL.length - 1; i > 0; i--) {
         const j = Math.floor(Math.random() * (i + 1));
         [AI_NAME_POOL[i], AI_NAME_POOL[j]] = [AI_NAME_POOL[j], AI_NAME_POOL[i]];
       }
       for (let i = 1; i <= game.aiCount; i++) {
-        const aiName = AI_NAME_POOL[i - 1] || `對手 ${i}`;
-        const ai = createCharacter(i, true, aiName);
+        const aiEntry = AI_NAME_POOL[i - 1] || { name: `對手 ${i}`, gender: Math.random() < 0.5 ? '男' : '女' };
+        const ai = createCharacter(i, true, aiEntry.name, false, false, aiEntry.gender);
         simulateAINurturing(ai);
         game.players.push(ai);
       }
@@ -5080,12 +5121,14 @@
                 const target = nodeById.get(e.to);
                 const fare = (e.type === 'sea' && !veh.freeSea) ? e.fare : 0;
                 const tag = e.type === 'sea' ? `✈️⚓ ${e.label || '海空航線'}${fare > 0 ? `（票價 ${fare}萬）` : '（遊艇免費）'}` : e.type === 'cross' ? '⛰️ 橫貫山線' : '🛣️ 環島主線';
+                const optLetter = ['A', 'B', 'C', 'D'][idx] || String(idx + 1);
                 return `<button type="button" data-route-choice="${idx}" class="w-full text-left p-2.5 rounded-xl bg-slate-950/85 hover:bg-sky-500/25 border border-slate-700 hover:border-sky-400 text-xs transition flex items-center justify-between gap-2">
-                  <span><strong class="text-white">${target.county}${target.town}</strong> <span class="text-slate-400 ml-1">${tag}</span></span>
-                  <span class="text-sky-300 font-bold">前往 →</span>
+                  <span class="flex items-center gap-1.5"><span class="px-1.5 py-0.5 rounded bg-sky-500/20 text-sky-300 font-mono font-black">${optLetter}</span><strong class="text-white">${target.county}${target.town}</strong> <span class="text-slate-400">${tag}</span></span>
+                  <span class="text-sky-300 font-bold shrink-0">前往 →</span>
                 </button>`;
               }).join('')}
             </div>
+            <div class="text-[11px] font-bold text-amber-300/95">⏱️ 若 3 秒內未選擇，將自動沿選項 A 前進</div>
           </div>
         `;
         if (game._forkTimerId) { clearTimeout(game._forkTimerId); game._forkTimerId = null; }
@@ -5388,9 +5431,85 @@
         }
         const ai = aliveAIs[idx];
         const veh = VEHICLES.find(v => v.id === ai.vehicleId) || VEHICLES[0];
-        ai.cash += ai.salaryQ - veh.upkeep;
+        const aiUpkeep = hasTalent(ai, 'frugal_pro') ? Math.floor(veh.upkeep * 0.5) : veh.upkeep;
+        ai.cash += ai.salaryQ - aiUpkeep;
         recordTurnFlow(ai.id, 'salary', ai.salaryQ);
-        if (veh.upkeep) recordTurnFlow(ai.id, 'otherNet', -veh.upkeep);
+        if (aiUpkeep) recordTurnFlow(ai.id, 'otherNet', -aiUpkeep);
+
+        // AI Talent Passives & Organic Career Experience Growth
+        if (hasTalent(ai, 'side_hustle')) { ai.cash += 10; recordTurnFlow(ai.id, 'otherNet', 10); }
+        if ((hasTalent(ai, 'steady_saver') || hasTalent(ai, 'angel_investor')) && ai.cash > 0) {
+          const rate = hasTalent(ai, 'angel_investor') ? 0.04 : 0.03;
+          const interest = Math.min(35, Math.max(2, Math.round(ai.cash * rate)));
+          ai.cash += interest;
+          recordTurnFlow(ai.id, 'otherNet', interest);
+        }
+        if (hasTalent(ai, 'fast_mover')) {
+          ai.outer.stamina = clamp(ai.outer.stamina + 1);
+          ai.outer.health = clamp(ai.outer.health + 1);
+        }
+        if (hasTalent(ai, 'grassroots_bond') && ai.cash < 80) { ai.cash += 12; recordTurnFlow(ai.id, 'otherNet', 12); }
+        if (hasTalent(ai, 'late_bloomer') && ai.age >= 35 && !ai._lateBloomerDone) {
+          ai._lateBloomerDone = true;
+          ai.salaryQ += 8;
+        }
+        if (hasTalent(ai, 'iron_will') && ai.cash < 60) { ai.cash += 18; recordTurnFlow(ai.id, 'otherNet', 18); }
+
+        // Half-yearly workplace & life experience stat growth for AI (so AIs can break 120+ / 135+!)
+        const growthKeys = ai._aiArchetype === 'scholar'
+          ? ['intel', 'mindset', 'finIQ', 'social', 'luck']
+          : ai._aiArchetype === 'social'
+            ? ['social', 'charm', 'finIQ', 'mindset', 'luck']
+            : ai._aiArchetype === 'investor'
+              ? ['finIQ', 'intel', 'mindset', 'luck', 'social']
+              : ['intel', 'social', 'finIQ', 'mindset', 'charm'];
+        for (let g = 0; g < 2; g++) {
+          const gk = growthKeys[Math.floor(Math.random() * growthKeys.length)];
+          if (gk === 'charm') ai.outer.charm = clamp(ai.outer.charm + 1);
+          else ai.inner[gk] = clampInner(ai.inner[gk] + 1);
+        }
+
+        // AI Annual Merit Raise & 5-Year Career Promotion (30, 35, 40, ...)
+        ai._promoDone = ai._promoDone || {};
+        ai._annualRaiseDone = ai._annualRaiseDone || {};
+        if (ai.quarter === 1 && ai.age > (ai._startMonoAge || 24) && !ai._annualRaiseDone[ai.age]) {
+          ai._annualRaiseDone[ai.age] = true;
+          if (ai.age >= 30 && ai.age % 5 === 0 && !ai._promoDone[ai.age]) {
+            ai._promoDone[ai.age] = true;
+            const statSum = ai.inner.intel + ai.inner.social + ai.inner.finIQ + ai.outer.charm;
+            const baseRate = statSum >= 440 ? 0.20 : statSum >= 360 ? 0.14 : 0.08;
+            const underdogBoost = (ai.rarity !== 'SSR' && statSum >= 380) ? 0.06 : 0;
+            const raiseAmt = Math.max(5, Math.round(ai.salaryQ * (baseRate + underdogBoost)));
+            ai.salaryQ += raiseAmt;
+            const promoCount = Object.keys(ai._promoDone).length;
+            const baseTitle = (ai.job || '專業人員').replace(/^(資深|經理級|協理級|總監級)\s*/, '');
+            const rankPrefix = promoCount >= 4 ? '總監級 ' : promoCount === 3 ? '協理級 ' : promoCount === 2 ? '經理級 ' : '資深';
+            ai.job = rankPrefix + baseTitle;
+            pushLog(`💼【${ai.age} 歲電腦升遷】${ai.name} 晉升【${ai.job}】，半年薪 +${raiseAmt} 萬（現 ${ai.salaryQ} 萬）！`);
+          } else {
+            const annualRate = (ai.inner.intel + ai.inner.mindset >= 180) ? 0.04 : 0.025;
+            ai.salaryQ += Math.max(1, Math.round(ai.salaryQ * annualRate));
+          }
+        }
+
+        // AI Potential Awakening (2+ inner stats >= 120 OR Net Worth >= 3,000萬)
+        if (ai.rarity !== 'SSR' && !ai._awakenedTalent) {
+          const aiCnt120 = Object.values(ai.inner || {}).filter(v => v >= 120).length;
+          if (aiCnt120 >= 2 || calcNetWorth(ai) >= 3000) {
+            ai._awakenedTalent = true;
+            const ownedIds = new Set((ai.talents || []).map(t => t.id));
+            const pool = [...TALENT_POOL.SSR, ...TALENT_POOL.SR].filter(t => !ownedIds.has(t.id));
+            if (pool.length > 0) {
+              const unlocked = pool[Math.floor(Math.random() * pool.length)];
+              ai.talents.push(unlocked);
+              if (unlocked.id === 'trust_fund') ai.cash += 60;
+              if (unlocked.id === 'career_boost') ai.salaryQ += 12;
+              if (unlocked.id === 'golden_luck') ai.salaryQ = Math.round(ai.salaryQ * 1.15);
+              if (unlocked.id === 'angel_investor') ai.cash += 35;
+              pushLog(`⚡【電腦潛力覺醒】${ai.name} 突破極限，額外覺醒第 2 天賦【${unlocked.name}】！`);
+            }
+          }
+        }
         const steps = rollDiceFor(ai);
         for (let s = 0; s < steps; s++) {
           const c = nodeById.get(ai.nodeId);
@@ -5457,6 +5576,57 @@
           else pushLog(`🤖 ${ai.name} 踩到 ${owner.name} 的【${land.county}${land.town}】，支付過路費 -${rent} 萬元！`);
           actionSummary = `💵 付過路費 -${rent}萬 給 ${owner.name}`;
         }
+        // AI Taiwan Stock Market Trading (Buy / Take-Profit / Cut-Loss)
+        ai.holdings = ai.holdings || {};
+        ai.stockCosts = ai.stockCosts || {};
+        let aiTradedStock = false;
+        // 1) Sell check: take profit >= +25%, stop loss <= -28% (non-investor), or low cash < 40萬
+        for (const sid of Object.keys(ai.holdings)) {
+          const owned = ai.holdings[sid] || 0;
+          if (owned <= 0) continue;
+          const st = stockMarket.find(x => x.id === sid);
+          if (!st) continue;
+          const totalCost = ai.stockCosts[sid] || st.price * owned;
+          const avgCost = totalCost / owned;
+          const roi = avgCost > 0 ? (st.price - avgCost) / avgCost : 0;
+          const shouldSell = (roi >= 0.25 && Math.random() < 0.65) || (roi <= -0.28 && ai._aiArchetype !== 'investor' && Math.random() < 0.45) || (ai.cash < 40 && Math.random() < 0.75);
+          if (shouldSell) {
+            const sellQty = ai.cash < 40 ? owned : Math.max(1, Math.ceil(owned * 0.5));
+            const proceeds = st.price * sellQty;
+            ai.cash += proceeds;
+            recordTurnFlow(ai.id, 'investNet', proceeds);
+            ai.holdings[sid] = owned - sellQty;
+            ai.stockCosts[sid] = ai.holdings[sid] > 0 ? Math.max(0, Math.round(totalCost - avgCost * sellQty)) : 0;
+            pushLog(`📈 ${ai.name} 獲利／調節賣出【${st.name}】${sellQty} 張（+${proceeds} 萬元）！`);
+            aiTradedStock = true;
+            break;
+          }
+        }
+        // 2) Buy check: when AI has surplus cash (> 120萬)
+        const buyStockProb = (ai._aiArchetype === 'investor' || hasTalent(ai, 'stock_oracle') || ai.inner.finIQ >= 95) ? 0.55 : 0.35;
+        if (!aiTradedStock && ai.cash > 120 && Math.random() < buyStockProb) {
+          const investBudget = Math.min(260, Math.round((ai.cash - 85) * 0.45));
+          const candidates = stockMarket.filter(st => st.price <= investBudget);
+          if (candidates.length > 0) {
+            // Prefer ETF/high-div or growth stocks based on archetype & finIQ
+            const pool = (ai._aiArchetype === 'investor' || ai.inner.finIQ >= 90)
+              ? candidates.filter(st => st.trend >= 0.02 || st.div >= 0.045)
+              : candidates;
+            const pickPool = pool.length > 0 ? pool : candidates;
+            const st = pickPool[Math.floor(Math.random() * pickPool.length)];
+            const maxLots = Math.max(1, Math.floor(investBudget / st.price));
+            const qty = Math.min(maxLots, 1 + Math.floor(Math.random() * 3));
+            const cost = st.price * qty;
+            if (ai.cash - cost >= 75) {
+              ai.cash -= cost;
+              recordTurnFlow(ai.id, 'investNet', -cost);
+              ai.holdings[st.id] = (ai.holdings[st.id] || 0) + qty;
+              ai.stockCosts[st.id] = (ai.stockCosts[st.id] || 0) + cost;
+              pushLog(`📈 ${ai.name} 看好台股買進【${st.name}】${qty} 張（-${cost} 萬元）！`);
+            }
+          }
+        }
+
         ai.ownedVehicles = ai.ownedVehicles || ['walk'];
         const curVehObj = VEHICLES.find(v => v.id === ai.vehicleId) || VEHICLES[0];
         const curSpd = curVehObj.dice * 6 + curVehObj.bonus;
@@ -5467,6 +5637,29 @@
           ai.ownedVehicles.push(candVeh.id);
           ai.vehicleId = candVeh.id;
           pushLog(`🚗 ${ai.name} 入手了新車【${candVeh.name}】（花費 ${candVeh.price} 萬元）！`);
+        }
+        if (ai.cash < -150) {
+          for (const sid of Object.keys(ai.holdings || {})) {
+            if (ai.cash >= -150) break;
+            const qty = ai.holdings[sid] || 0;
+            const st = stockMarket.find(x => x.id === sid);
+            if (qty > 0 && st) {
+              const cashIn = st.price * qty;
+              ai.cash += cashIn;
+              ai.holdings[sid] = 0;
+              ai.stockCosts[sid] = 0;
+              pushLog(`🛟 ${ai.name} 資金告急，急售持股【${st.name}】${qty} 張套現 +${cashIn} 萬元！`);
+            }
+          }
+        }
+        while (ai.cash < -150) {
+          const sellable = boardNodes.filter(n => n.ownerId === ai.id).sort((a, b) => a.price - b.price);
+          if (sellable.length === 0) break;
+          const sold = sellable[0];
+          const rescueCash = Math.round(sold.price * (0.8 + sold.level * 0.35));
+          sold.ownerId = null; sold.level = 0;
+          ai.cash += rescueCash;
+          pushLog(`🛟 ${ai.name} 資金告急，變賣【${sold.county}${sold.town}】套現 +${rescueCash} 萬元救火！`);
         }
         if (ai.cash < -220) {
           ai.bankrupt = true;
@@ -6385,42 +6578,43 @@
 
       const page1Html = `
         <div class="rounded-2xl bg-gradient-to-br from-sky-950/80 to-slate-900 border border-sky-500/40 p-3.5 space-y-2.5 text-xs leading-relaxed">
-          <div class="text-sm font-black text-sky-300">🎮 遊戲玩法流程</div>
+          <div class="text-sm font-black text-sky-300">🎮 遊戲玩法流程（V1.0）</div>
           <div class="space-y-1">
             <div class="font-bold text-white">1. 開局首抽與人數設定</div>
             <div class="pl-3 space-y-0.5 text-slate-300">
               <div>1. 依據台灣 368 鄉鎮市區真實戶籍人口 × 粗出生率加權抽出生地。</div>
-              <div>2. 可自由設定 <strong class="text-sky-300">3～5 位電腦（共 4～6 人）</strong>同場競技。</div>
+              <div>2. 可自由設定 <strong class="text-sky-300">3～5 位電腦（共 4～6 人）</strong>，系統從 24 位角色名稱池中隨機指派且絕不重複。</div>
+              <div>3. 全階段搭載原創背景配樂（設定／養成／大富翁／問答皆有專屬 BGM，可隨時於右上角開關音效）。</div>
             </div>
           </div>
           <div class="space-y-1">
-            <div class="font-bold text-white">2. 角色養成</div>
+            <div class="font-bold text-white">2. 角色養成（0～22 歲）</div>
             <div class="pl-3 space-y-0.5 text-slate-300">
-              <div>1. 一年兩次事件，每次選擇有 <strong class="text-amber-300">15 秒倒數</strong>（逾時自動選 A）。</div>
-              <div>2. 依 <strong class="text-sky-300">擲骰結果</strong>決定成長幅度。</div>
-              <div>3. 12／15／18／22 歲設有升學分發，決定錄取名校與未來半年薪加成。</div>
+              <div>1. 一年兩次事件，每次選擇有 <strong class="text-amber-300">15 秒倒數</strong>（逾時自動選 A），並依<strong class="text-sky-300">擲骰結果</strong>決定成長幅度。</div>
+              <div>2. 12／15／18／22 歲設有升學分發，決定錄取名校與未來半年薪加成。</div>
             </div>
           </div>
           <div class="space-y-1">
             <div class="font-bold text-white">3. 職場面試</div>
             <div class="pl-3 space-y-0.5 text-slate-300">
-              <div>1. 職等分4級：夢幻職業、頂級職業、優質職業、普通職業。</div>
-              <div>2. 依學歷與綜合數值總和決定起始<strong class="text-amber-300">半年薪（萬元/半年）</strong>。</div>
+              <div>1. 職等分 4 級：夢幻職業、頂級職業、優質職業、普通職業。</div>
+              <div>2. 依學歷與綜合數值總和決定起始<strong class="text-amber-300">半年薪（萬元／半年）</strong>。</div>
             </div>
           </div>
           <div class="space-y-1">
-            <div class="font-bold text-white">4. 台灣大富翁</div>
+            <div class="font-bold text-white">4. 台灣大富翁（購地問答、岔路與 AI 競爭）</div>
             <div class="pl-3 space-y-0.5 text-slate-300">
-              <div>1. 每回合為半年，行政區支援四階升級（🏠→🏢→🏰→👑）與<strong class="text-amber-300">買斷收購對手地產</strong>。</div>
-              <div>2. 每年皆有例行調薪；每逢 <strong class="text-sky-300">30、35、40…歲</strong>觸發「職場升遷評核」晉升職稱與大幅加薪。</div>
-              <div>3. 非 SSR 角色達成「任 2 項內在 ≥ 120」或「淨資產 ≥ 3,000 萬元」，可觸發<strong class="text-amber-300">「潛力覺醒」解鎖第 2 天賦挑戰 SSR</strong>。</div>
+              <div>1. <strong class="text-sky-300">3 題地方人文隨機問答</strong>：踩到無主地產時從題庫隨機抽 3 題（每題 15 秒）：答對 <strong class="text-amber-300">3 題享 6 折</strong>、答對 <strong class="text-sky-300">2 題享 8 折</strong>、答對 <strong class="text-emerald-300">1 題原價購入</strong>、0 題放棄；結算畫面 <strong class="text-amber-300">3 秒後自動關閉</strong>。</div>
+              <div>2. <strong class="text-sky-300">岔路與海空選路</strong>：經過橫貫公路或港口／機場時可選方向，若 <strong class="text-amber-300">3 秒未選擇將自動沿選項 A 前進</strong>。</div>
+              <div>3. <strong class="text-violet-300">電腦全週期成長與依序行動</strong>：AI 同樣經歷 0～24 歲養成、年度調薪／每 5 年升遷與潛力覺醒，每 2 秒依序擲骰並參與問答購地、買賣台股、四階升級（🏠→🏢→🏰→👑）及買斷收購。</div>
+              <div>4. 每年例行調薪；每逢 30、35、40…歲觸發職場升遷評核；非 SSR 達成「任 2 項內在 ≥ 120」或「淨資產 ≥ 3,000 萬元」可覺醒第 2 天賦挑戰 SSR。</div>
             </div>
           </div>
           <div class="space-y-1">
-            <div class="font-bold text-white">5. 健康管理與緊急救援</div>
+            <div class="font-bold text-white">5. 健康管理、激勵獎勵與救援</div>
             <div class="pl-3 space-y-0.5 text-slate-300">
-              <div>1. 每半年會自然耗損健康（40 歲後加速），<strong class="text-rose-300">健康歸零將住院休養 1 回合（半年）並支付醫藥費 30 萬元</strong>。</div>
-              <div>2. 現金低於 -150 萬元但仍有地產時，系統會自動變賣套現救火（低於 -250 萬元宣告破產）。</div>
+              <div>1. 每半年自然耗損健康（40 歲後加速），<strong class="text-rose-300">健康歸零住院休養 1 回合（-30 萬元）</strong>；現金低於 -150 萬元自動變賣地產救火，低於 -250 萬元破產。</div>
+              <div>2. 支援 <strong class="text-amber-300">6 項激勵獎勵</strong>（重抽出身／天賦、機會重擲、免住院救援等，提供額外逆轉契機）。</div>
             </div>
           </div>
           <div class="space-y-1">
@@ -6436,32 +6630,32 @@
 
       const page2Html = `
         <div class="rounded-2xl bg-slate-900/90 border border-emerald-500/40 p-3.5 space-y-2.5 text-xs leading-relaxed">
-          <div class="text-sm font-black text-emerald-300">🗺️ 120 方格地圖與特殊格子</div>
+          <div class="text-sm font-black text-emerald-300">🗺️ 120 格真實台灣地圖與路線規則</div>
           <div class="space-y-1">
-            <div class="font-bold text-white">1. 格子配比</div>
+            <div class="font-bold text-white">1. 120 格真實配比</div>
             <div class="pl-3 space-y-0.5 text-slate-300">
-              <div>1. <strong class="text-sky-300">90 格北中南東行政區</strong>：依真實鄉鎮市區構成主要地產版圖。</div>
-              <div>2. <strong class="text-emerald-300">5 格精選外島</strong>：澎湖、金門、馬祖、小琉球、綠島／蘭嶼。</div>
+              <div>1. <strong class="text-sky-300">90 格本島行政區</strong>：嚴格依真實縣市地理順序相鄰排列，同一縣市集中相連、絕不跳縣市穿插。</div>
+              <div>2. <strong class="text-emerald-300">5 格精選外島</strong>：<strong class="text-white">澎湖（馬公）、金門（金城）、馬祖（南竿）、小琉球（琉球）</strong>，以及東岸離島（<strong class="text-white">綠島／蘭嶼</strong>每局隨機擇一）；外島僅配置於外圈海域，不混入本島主線與橫貫公路。</div>
               <div>3. <strong class="text-purple-300">10 格命運</strong>：依自身數值門檻判定吉凶。</div>
-              <div>4. <strong class="text-yellow-300">10 格機會</strong>：擲骰決定隨機好運或突發事件。</div>
+              <div>4. <strong class="text-yellow-300">10 格機會</strong>：擲骰決定隨機好運（4–6 點）或突發厄運（1–3 點）。</div>
               <div>5. <strong class="text-teal-300">5 格休息站</strong>：免費恢復健康 +15、心態 +5。</div>
             </div>
           </div>
           <div class="space-y-1">
             <div class="font-bold text-white">2. 11 條獨立分色路線</div>
             <div class="pl-3 space-y-0.5 text-slate-300">
-              <div>1. 環島主線（1 條）：外框環島藍線串聯全台主要縣市。</div>
-              <div>2. 橫貫公路（3 條）：內部為北橫亮橘、中橫亮黃、南橫萊姆綠。</div>
-              <div>3. 海運航線（3 條 ⛴️⇄）：連結本島港口與離島。</div>
-              <div>4. 空運航線（4 條 ✈️⇄）：連結本島機場與離島（剛抵外島時需先往島內探索）。</div>
+              <div>1. <strong class="text-sky-300">環島主線（1 條・82 格）</strong>：外框環島藍線串聯全台主要縣市、10 大交通樞紐與 15 個特殊格。</div>
+              <div>2. <strong class="text-orange-300">橫貫公路（3 條・各 11 格共 33 格）</strong>：內部筆直連接東西部樞紐——<strong class="text-orange-300">北橫亮橘</strong>（竹北⇄羅東）、<strong class="text-yellow-300">中橫亮黃</strong>（沙鹿⇄花蓮）、<strong class="text-lime-300">南橫萊姆綠</strong>（布袋⇄池上），同樣維持縣市連續不跳格。</div>
+              <div>3. <strong class="text-cyan-300">海運航線（3 條 ⛴️⇄）</strong>：東港⇄小琉球（18 萬）、臺東⇄綠島／蘭嶼（24 萬）、布袋⇄澎湖（25 萬）。</div>
+              <div>4. <strong class="text-fuchsia-300">空運航線（4 條 ✈️⇄）</strong>：小港⇄澎湖（30 萬）、小港⇄金門（36 萬）、松山⇄金門（38 萬）、松山⇄馬祖（42 萬）。</div>
             </div>
           </div>
           <div class="space-y-1">
-            <div class="font-bold text-yellow-300">3. 特殊格子效果</div>
+            <div class="font-bold text-yellow-300">3. 移動與登島規則</div>
             <div class="pl-3 space-y-0.5 text-slate-300">
-              <div>1. ❓ 機會格：4–6 點好運、1–3 點厄運。</div>
-              <div>2. 🔮 命運格：依自身數值門檻判定吉凶。</div>
-              <div>3. ☕ 休息站：免費恢復健康 +15、心態 +5。</div>
+              <div>1. <strong class="text-amber-300">岔路自動選路</strong>：經過橫貫交會點或港口／機場時會彈出方向選單，若 <strong class="text-amber-300">3 秒內未選擇將自動沿選項 A 前進</strong>。</div>
+              <div>2. <strong class="text-emerald-300">外島登島保護</strong>：搭船或搭機剛抵達外島時，該回合必須停駐探索或往島內前進，不會直接原路飛回本島。</div>
+              <div>3. <strong class="text-sky-300">交通優惠</strong>：持有「私人遊艇」免海空票價；「精打細算」天賦享船機票半價。</div>
             </div>
           </div>
         </div>
@@ -6869,6 +7063,21 @@
           const nameEl = document.getElementById('st-name-age');
           if (nameEl) nameEl.textContent = `${game.draftPlayer.name} · ${game.draftPlayer.age}歲 (${game.draftPlayer.basic.gender})`;
         }
+      }
+    });
+    document.getElementById('event-area').addEventListener('focusin', (e) => {
+      if (e.target && e.target.id === 'input-player-name' && window.innerWidth < 1024) {
+        const dock = document.getElementById('action-dock');
+        if (dock) dock.classList.add('hidden', 'lg:block');
+        setTimeout(() => {
+          try { e.target.scrollIntoView({ block: 'center', behavior: 'smooth' }); } catch (_e) {}
+        }, 220);
+      }
+    });
+    document.getElementById('event-area').addEventListener('focusout', (e) => {
+      if (e.target && e.target.id === 'input-player-name') {
+        const dock = document.getElementById('action-dock');
+        if (dock) dock.classList.remove('hidden', 'lg:block');
       }
     });
 
