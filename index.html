@@ -723,7 +723,7 @@
     function playSoftBGMNote(freq, dur = 0.85, vol = 0.018, when = null) {
       if (!soundOn || !bgmOn || game.phase !== 'nurturing') return;
       const ctx = getAC();
-      if (!ctx || ctx.state === 'suspended') return;
+      if (!ctx || ctx.state !== 'running') return;
       const now = when != null ? when : ctx.currentTime;
       const osc = ctx.createOscillator(), filt = ctx.createBiquadFilter(), g = ctx.createGain();
       osc.type = 'sine';
@@ -742,7 +742,7 @@
       bgmTimer = setInterval(() => {
         if (!soundOn || !bgmOn || game.phase !== 'nurturing') return;
         const ctx = getAC();
-        if (!ctx || ctx.state === 'suspended') return;
+        if (!ctx || ctx.state !== 'running') return;
         if (nurtureNextTime < ctx.currentTime - 0.35) nurtureNextTime = ctx.currentTime + 0.04;
         while (nurtureNextTime < ctx.currentTime + 0.18) {
           const chordIdx = Math.floor(bgmStep / 6) % BGM_CHORDS.length;
@@ -796,7 +796,7 @@
       setupBgmTimer = setInterval(() => {
         if (!soundOn || !bgmOn || game.phase !== 'setup' || quizBgmTimer) { stopSetupBGM(); return; }
         const ctx = getAC();
-        if (!ctx || ctx.state === 'suspended') return;
+        if (!ctx || ctx.state !== 'running') return;
         if (setupNextTime < ctx.currentTime - 0.35) setupNextTime = ctx.currentTime + 0.04;
         while (setupNextTime < ctx.currentTime + 0.16) {
           const now = setupNextTime;
@@ -881,7 +881,7 @@
       monopolyBgmTimer = setInterval(() => {
         if (!soundOn || !bgmOn || game.phase !== 'monopoly' || quizBgmTimer) { stopMonopolyBGM(); return; }
         const ctx = getAC();
-        if (!ctx || ctx.state === 'suspended') return;
+        if (!ctx || ctx.state !== 'running') return;
         if (monopolyNextTime < ctx.currentTime - 0.35) monopolyNextTime = ctx.currentTime + 0.04;
         while (monopolyNextTime < ctx.currentTime + 0.16) {
           const now = monopolyNextTime;
@@ -995,7 +995,7 @@
       quizBgmTimer = setInterval(() => {
         if (!soundOn || !bgmOn) { stopQuizBGM(); return; }
         const ctx = getAC();
-        if (!ctx || ctx.state === 'suspended') return;
+        if (!ctx || ctx.state !== 'running') return;
         const now = ctx.currentTime;
         const step = quizBgmStep % 16;
 
@@ -1048,7 +1048,7 @@
     function playQuizCountdownTick(sec) {
       if (!soundOn) return;
       const ctx = getAC();
-      if (!ctx || ctx.state === 'suspended') return;
+      if (!ctx || ctx.state !== 'running') return;
       const now = ctx.currentTime;
       const baseHz = sec <= 1 ? 1046.5 : (sec <= 2 ? 932.33 : 783.99);
       [0, 0.09].forEach((offset, idx) => {
@@ -1077,7 +1077,7 @@
         const AC = window.AudioContext || window.webkitAudioContext;
         if (AC) audioCtx = new AC();
       }
-      if (audioCtx && audioCtx.state === 'suspended') audioCtx.resume().catch(() => {});
+      if (audioCtx && audioCtx.state !== 'running') audioCtx.resume().catch(() => {});
       return audioCtx;
     }
     function beep(freq = 520, dur = 0.08, type = 'triangle', vol = 0.06) {
@@ -1233,6 +1233,8 @@
         else if (v >= 135) tags.push({ tier: 135, text: `🔥 ${name}破135（${d135}）` });
         else if (v >= 120) tags.push({ tier: 120, text: `✨ ${name}破120（${d120}）` });
       });
+      if (ch.outer && ch.outer.charm >= 95) tags.push({ tier: 150, text: '🌟 氣質≥95（購地/收購92折·收租+10%·積分+150）' });
+      else if (ch.outer && ch.outer.charm >= 85) tags.push({ tier: 120, text: '✨ 氣質≥85（購地/收購96折·收租+5%·積分+70）' });
       if (cnt150 > 0) tags.unshift({ tier: 150, text: `👑 傳奇人物 ×${cnt150}（每半年代言 +${cnt150 * 15}萬 · 積分×${(1 + cnt150 * 0.12).toFixed(2)}）` });
       return tags;
     }
@@ -4036,26 +4038,56 @@
       ] }
     ];
 
+    const CAREER_TRACKS = {
+      tech: { id: 'tech', name: '💻 科技研發線', passiveTitle: '研發紅利與升遷加碼', passiveDesc: '每半年領研發獎金 +4 萬，且每 5 年升遷加薪幅度額外 +5%' },
+      finance: { id: 'finance', name: '📈 商管財金線', passiveTitle: '資本複利與議價優勢', passiveDesc: '每年台股配息額外 ×1.15 倍，且買進無主地產享 95 折優惠' },
+      pr: { id: 'pr', name: '🤝 公關媒體線', passiveTitle: '人脈談判與併購折扣', passiveDesc: '過路費談判減免機率 +15%，問答收購對手地產享 92 折' },
+      art: { id: 'art', name: '🎨 建築美學線', passiveTitle: '美學地標與租金加成', passiveDesc: '地產升級費用享 88 折優惠，且自有地產過路費收益額外 +8%' },
+      sports: { id: 'sports', name: '🏅 體育健康線', passiveTitle: '鐵人體能與商業代言', passiveDesc: '每半年健康耗損減半，且每半年額外領取商業代言 +6 萬元' }
+    };
+
+    function getCareerTrack(ch) {
+      if (ch && ch.careerTrack && CAREER_TRACKS[ch.careerTrack]) return ch.careerTrack;
+      if (!ch) return 'tech';
+      const scores = {
+        tech: ch.inner ? ch.inner.intel : 50,
+        finance: ch.inner ? ch.inner.finIQ : 50,
+        pr: ch.inner ? ch.inner.social : 50,
+        art: Math.round(((ch.outer ? ch.outer.charm : 50) * 0.85) + ((ch.basic ? ch.basic.looks : 50) * 0.25)),
+        sports: ch.outer ? ch.outer.stamina : 50
+      };
+      let best = 'tech', bestVal = -Infinity;
+      Object.entries(scores).forEach(([k, v]) => {
+        if (v > bestVal) { bestVal = v; best = k; }
+      });
+      return best;
+    }
+
     function finalizeCareerAndEnterMonopoly(p, targetEdu) {
       p.education = targetEdu;
       growBodyToAge(p, p.age);
       const score = p.inner.intel * 0.45 + p.inner.social * 0.25 + p.inner.finIQ * 0.2 + p.outer.charm * 0.1;
+      p.careerTrack = p.careerTrack || getCareerTrack(p);
       if (p._interviewResult) {
         p.job = p._interviewResult.jobName;
         p.salaryQ = p._interviewResult.salaryQ;
         p.cash += (p._interviewResult.signBonus || 0);
+        if (p._interviewResult.careerTrack) p.careerTrack = p._interviewResult.careerTrack;
       } else {
+        const trk = p.careerTrack;
+        let tierObj = INTERVIEW_TIERS.normal;
         if (targetEdu === '研究所畢業') {
-          p.job = score >= 68 ? '竹科研發工程師' : '金融分析師';
-          p.salaryQ = score >= 68 ? 52 : 40;
+          tierObj = score >= 82 ? INTERVIEW_TIERS.dream : score >= 66 ? INTERVIEW_TIERS.top : INTERVIEW_TIERS.good;
         } else if (targetEdu === '大學畢業') {
-          p.job = score >= 65 ? '軟體工程師 / 外商專員' : score >= 52 ? '企業行銷 / 專案經理' : '一般上班族';
-          p.salaryQ = score >= 65 ? 36 : score >= 52 ? 26 : 19;
+          tierObj = score >= 78 ? INTERVIEW_TIERS.top : score >= 56 ? INTERVIEW_TIERS.good : INTERVIEW_TIERS.normal;
         } else {
-          p.job = p.inner.social >= 62 ? '業務／自營創業者' : '技術學徒／餐飲服務';
-          p.salaryQ = p.inner.social >= 62 ? 24 : 16;
+          tierObj = score >= 64 ? INTERVIEW_TIERS.good : INTERVIEW_TIERS.normal;
         }
-        if (p.schoolSalaryBonus > 0) p.salaryQ += p.schoolSalaryBonus;
+        const jobPick = (tierObj.jobsByTrack && tierObj.jobsByTrack[trk]) ? tierObj.jobsByTrack[trk] : tierObj.jobs[0];
+        const eduAdd = targetEdu === '研究所畢業' ? 12 : targetEdu === '大學畢業' ? 5 : 0;
+        p.job = jobPick.name;
+        p.salaryQ = Math.max(18, Math.round((jobPick.baseSal + eduAdd + (p.schoolSalaryBonus || 0)) * 0.84));
+        if (jobPick.signBonus > 0) p.cash += Math.round(jobPick.signBonus * 0.5);
       }
       // Starting capital from family background + saved cash
       const familyGift = Math.round(p.basic.familyIncome * (p.basic.sibling === '獨生子女' ? 1.55 : 1.05));
@@ -4151,6 +4183,7 @@
       ai.outer.charm = clamp(ai.outer.charm + Math.round(archGain.charm * mult + randn() * 5));
       ai.outer.health = clamp(Math.max(76, ai.outer.health + Math.round(randn() * 5)));
 
+      ai.careerTrack = arch === 'scholar' ? (Math.random() < 0.72 ? 'tech' : 'art') : arch === 'investor' ? 'finance' : arch === 'social' ? (Math.random() < 0.7 ? 'pr' : 'sports') : (Math.random() < 0.5 ? 'art' : 'sports');
       const aiFocus = arch === 'scholar'
         ? ['intel', 'mindset', 'finIQ']
         : arch === 'social'
@@ -4191,23 +4224,112 @@
         if (roll === 1) tier = Math.min(tier, rawScore >= midCut + 8 ? 1 : 0);
         if (roll >= 5) tier = Math.max(tier, 1);
 
+        const track = getCareerTrack(p);
         let schoolTitle = '', bonusDesc = '', applyFn = () => {};
         if (kind === 'jr') {
-          if (tier === 2) { schoolTitle = '🏆 明星私中數理資優班'; bonusDesc = '智力+5、氣質+3'; applyFn = pl => { pl.examsDone.jr = true; pl.inner.intel += 5; pl.outer.charm += 3; }; }
+          if (tier === 2) {
+            if (track === 'sports' && p.outer.stamina >= 68) {
+              schoolTitle = '🏆 重點國中體育競技班'; bonusDesc = '體能+5、智力+3、健康+3';
+              applyFn = pl => { pl.examsDone.jr = true; pl.outer.stamina += 5; pl.inner.intel += 3; pl.outer.health += 3; };
+            } else if (track === 'art' && p.outer.charm >= 68) {
+              schoolTitle = '🏆 明星國中藝術才能專班'; bonusDesc = '氣質+5、智力+3、心態+2';
+              applyFn = pl => { pl.examsDone.jr = true; pl.outer.charm += 5; pl.inner.intel += 3; pl.inner.mindset += 2; };
+            } else {
+              schoolTitle = '🏆 明星私中數理資優班'; bonusDesc = '智力+5、氣質+3';
+              applyFn = pl => { pl.examsDone.jr = true; pl.inner.intel += 5; pl.outer.charm += 3; };
+            }
+          }
           else if (tier === 1) { schoolTitle = '🏫 優質學區重點國中'; bonusDesc = '智力+3、社交+3'; applyFn = pl => { pl.examsDone.jr = true; pl.inner.intel += 3; pl.inner.social += 3; }; }
           else { schoolTitle = '📚 社區快樂國中'; bonusDesc = '心態+4、健康+3'; applyFn = pl => { pl.examsDone.jr = true; pl.inner.mindset += 4; pl.outer.health += 3; }; }
         } else if (kind === 'hs') {
-          if (tier === 2) { schoolTitle = '🏆 第一志願明星高中'; bonusDesc = '智力+6、氣質+4、未來半年薪+4萬'; applyFn = pl => { pl.examsDone.hs = true; pl.inner.intel += 6; pl.outer.charm += 4; pl.schoolSalaryBonus += 4; }; }
-          else if (tier === 1) { schoolTitle = '🏫 公立優質高中／名校高職'; bonusDesc = '智力+4、財商+3、未來半年薪+2萬'; applyFn = pl => { pl.examsDone.hs = true; pl.inner.intel += 4; pl.inner.finIQ += 3; pl.schoolSalaryBonus += 2; }; }
-          else { schoolTitle = '📚 社區高中／技職體系'; bonusDesc = '社交+4、體能+4'; applyFn = pl => { pl.examsDone.hs = true; pl.inner.social += 4; pl.outer.stamina += 4; }; }
+          const hsMap = {
+            tech: [
+              ['🏆 第一志願數理資優高中', '智力+6、氣質+4、半年薪+4萬', pl => { pl.examsDone.hs = true; pl.inner.intel += 6; pl.outer.charm += 4; pl.schoolSalaryBonus += 4; }],
+              ['🏫 公立優質數理實驗高中', '智力+4、心態+3、半年薪+2萬', pl => { pl.examsDone.hs = true; pl.inner.intel += 4; pl.inner.mindset += 3; pl.schoolSalaryBonus += 2; }]
+            ],
+            finance: [
+              ['🏆 第一志願商管財經高中／高職', '財商+6、智力+4、半年薪+4萬', pl => { pl.examsDone.hs = true; pl.inner.finIQ += 6; pl.inner.intel += 4; pl.schoolSalaryBonus += 4; }],
+              ['🏫 公立商業高職名校', '財商+4、社交+3、半年薪+2萬', pl => { pl.examsDone.hs = true; pl.inner.finIQ += 4; pl.inner.social += 3; pl.schoolSalaryBonus += 2; }]
+            ],
+            pr: [
+              ['🏆 第一志願人文語資高中', '社交+6、氣質+4、半年薪+4萬', pl => { pl.examsDone.hs = true; pl.inner.social += 6; pl.outer.charm += 4; pl.schoolSalaryBonus += 4; }],
+              ['🏫 公立外語公關重點高中', '社交+4、智力+3、半年薪+2萬', pl => { pl.examsDone.hs = true; pl.inner.social += 4; pl.inner.intel += 3; pl.schoolSalaryBonus += 2; }]
+            ],
+            art: [
+              ['🏆 頂尖藝術設計實驗高中', '氣質+6、顏值+3、半年薪+4萬', pl => { pl.examsDone.hs = true; pl.outer.charm += 6; pl.basic.looks = clamp(pl.basic.looks + 3); pl.schoolSalaryBonus += 4; }],
+              ['🏫 公立設計美工特色名校', '氣質+4、社交+3、半年薪+2萬', pl => { pl.examsDone.hs = true; pl.outer.charm += 4; pl.inner.social += 3; pl.schoolSalaryBonus += 2; }]
+            ],
+            sports: [
+              ['🏆 體育競技國家重點名校', '體能+7、健康+4、半年薪+4萬', pl => { pl.examsDone.hs = true; pl.outer.stamina += 7; pl.outer.health += 4; pl.schoolSalaryBonus += 4; }],
+              ['🏫 公立體育重點培訓高中', '體能+5、心態+3、半年薪+2萬', pl => { pl.examsDone.hs = true; pl.outer.stamina += 5; pl.inner.mindset += 3; pl.schoolSalaryBonus += 2; }]
+            ]
+          };
+          if (tier === 2 || tier === 1) {
+            const [t, d, fn] = hsMap[track][tier === 2 ? 0 : 1];
+            schoolTitle = t; bonusDesc = d; applyFn = fn;
+          } else {
+            schoolTitle = '📚 社區高中／實務技職體系'; bonusDesc = '社交+4、體能+4'; applyFn = pl => { pl.examsDone.hs = true; pl.inner.social += 4; pl.outer.stamina += 4; };
+          }
         } else if (kind === 'uni') {
-          if (tier === 2) { schoolTitle = '🏆 頂尖名校大學（台清交成政）'; bonusDesc = '智力+6、氣質+4、半年薪+10萬/半年'; applyFn = pl => { pl.education = '大學在學'; pl.inner.intel += 6; pl.outer.charm += 4; pl.schoolSalaryBonus += 10; }; }
-          else if (tier === 1) { schoolTitle = '🏫 國立優質大學'; bonusDesc = '智力+4、社交+4、半年薪+5萬/半年'; applyFn = pl => { pl.education = '大學在學'; pl.inner.intel += 4; pl.inner.social += 4; pl.schoolSalaryBonus += 5; }; }
-          else { schoolTitle = '📚 私立綜合／科技大學'; bonusDesc = '社交+5、財商+4'; applyFn = pl => { pl.education = '大學在學'; pl.inner.social += 5; pl.inner.finIQ += 4; }; }
+          const uniMap = {
+            tech: [
+              ['🏆 頂大電資理工學院（台清交成）', '智力+7、財商+3、半年薪+10萬/半年', pl => { pl.education = '大學在學'; pl.inner.intel += 7; pl.inner.finIQ += 3; pl.schoolSalaryBonus += 10; }],
+              ['🏫 國立科技大學電資學院', '智力+5、社交+3、半年薪+5萬/半年', pl => { pl.education = '大學在學'; pl.inner.intel += 5; pl.inner.social += 3; pl.schoolSalaryBonus += 5; }],
+              ['📚 私立資訊工程大學', '智力+4、財商+4', pl => { pl.education = '大學在學'; pl.inner.intel += 4; pl.inner.finIQ += 4; }]
+            ],
+            finance: [
+              ['🏆 頂大財金商管學院（台政清交）', '財商+7、智力+4、半年薪+10萬/半年', pl => { pl.education = '大學在學'; pl.inner.finIQ += 7; pl.inner.intel += 4; pl.schoolSalaryBonus += 10; }],
+              ['🏫 國立大學商管經濟系', '財商+5、社交+3、半年薪+5萬/半年', pl => { pl.education = '大學在學'; pl.inner.finIQ += 5; pl.inner.social += 3; pl.schoolSalaryBonus += 5; }],
+              ['📚 私立財稅金融大學', '財商+5、社交+3', pl => { pl.education = '大學在學'; pl.inner.finIQ += 5; pl.inner.social += 3; }]
+            ],
+            pr: [
+              ['🏆 頂大傳播法政公關學院', '社交+7、氣質+4、半年薪+10萬/半年', pl => { pl.education = '大學在學'; pl.inner.social += 7; pl.outer.charm += 4; pl.schoolSalaryBonus += 10; }],
+              ['🏫 國立大學大眾傳播／企管系', '社交+5、氣質+3、半年薪+5萬/半年', pl => { pl.education = '大學在學'; pl.inner.social += 5; pl.outer.charm += 3; pl.schoolSalaryBonus += 5; }],
+              ['📚 私立傳播行銷大學', '社交+5、心態+4', pl => { pl.education = '大學在學'; pl.inner.social += 5; pl.inner.mindset += 4; }]
+            ],
+            art: [
+              ['🏆 頂尖建築與藝術設計名校', '氣質+7、智力+3、半年薪+10萬/半年', pl => { pl.education = '大學在學'; pl.outer.charm += 7; pl.inner.intel += 3; pl.schoolSalaryBonus += 10; }],
+              ['🏫 國立藝術設計學院', '氣質+5、社交+3、半年薪+5萬/半年', pl => { pl.education = '大學在學'; pl.outer.charm += 5; pl.inner.social += 3; pl.schoolSalaryBonus += 5; }],
+              ['📚 私立設計文創大學', '氣質+5、幸運+3', pl => { pl.education = '大學在學'; pl.outer.charm += 5; pl.inner.luck += 3; }]
+            ],
+            sports: [
+              ['🏆 國立體育運動頂尖名校', '體能+7、健康+5、半年薪+10萬/半年', pl => { pl.education = '大學在學'; pl.outer.stamina += 7; pl.outer.health += 5; pl.schoolSalaryBonus += 10; }],
+              ['🏫 國立運動醫學／體育系', '體能+5、心態+4、半年薪+5萬/半年', pl => { pl.education = '大學在學'; pl.outer.stamina += 5; pl.inner.mindset += 4; pl.schoolSalaryBonus += 5; }],
+              ['📚 運動休閒管理學院', '體能+5、社交+4', pl => { pl.education = '大學在學'; pl.outer.stamina += 5; pl.inner.social += 4; }]
+            ]
+          };
+          const [t, d, fn] = uniMap[track][tier === 2 ? 0 : tier === 1 ? 1 : 2];
+          schoolTitle = t; bonusDesc = d; applyFn = fn;
         } else {
-          if (tier === 2) { schoolTitle = '🏆 頂大電資／財金名校碩士'; bonusDesc = '智力+7、財商+5、半年薪+14萬/半年'; applyFn = pl => { pl.education = '研究所'; pl.inner.intel += 7; pl.inner.finIQ += 5; pl.schoolSalaryBonus += 14; }; }
-          else if (tier === 1) { schoolTitle = '🏫 國立大學研究所'; bonusDesc = '智力+5、社交+3、半年薪+7萬/半年'; applyFn = pl => { pl.education = '研究所'; pl.inner.intel += 5; pl.inner.social += 3; pl.schoolSalaryBonus += 7; }; }
-          else { schoolTitle = '📚 產學實務研究所'; bonusDesc = '財商+5、氣質+4、半年薪+4萬/半年'; applyFn = pl => { pl.education = '研究所'; pl.inner.finIQ += 5; pl.outer.charm += 4; pl.schoolSalaryBonus += 4; }; }
+          const gradMap = {
+            tech: [
+              ['🏆 頂大電資 AI 研發碩士', '智力+8、財商+4、半年薪+14萬/半年', pl => { pl.education = '研究所'; pl.inner.intel += 8; pl.inner.finIQ += 4; pl.schoolSalaryBonus += 14; }],
+              ['🏫 國立大學資工／電子研究所', '智力+5、心態+4、半年薪+7萬/半年', pl => { pl.education = '研究所'; pl.inner.intel += 5; pl.inner.mindset += 4; pl.schoolSalaryBonus += 7; }],
+              ['📚 產學技術實務碩士', '智力+4、財商+4、半年薪+4萬/半年', pl => { pl.education = '研究所'; pl.inner.intel += 4; pl.inner.finIQ += 4; pl.schoolSalaryBonus += 4; }]
+            ],
+            finance: [
+              ['🏆 頂大財金／MBA 名校碩士', '財商+8、智力+4、半年薪+14萬/半年', pl => { pl.education = '研究所'; pl.inner.finIQ += 8; pl.inner.intel += 4; pl.schoolSalaryBonus += 14; }],
+              ['🏫 國立商研所／金融碩士', '財商+5、社交+4、半年薪+7萬/半年', pl => { pl.education = '研究所'; pl.inner.finIQ += 5; pl.inner.social += 4; pl.schoolSalaryBonus += 7; }],
+              ['📚 企業財務實務碩士', '財商+5、氣質+4、半年薪+4萬/半年', pl => { pl.education = '研究所'; pl.inner.finIQ += 5; pl.outer.charm += 4; pl.schoolSalaryBonus += 4; }]
+            ],
+            pr: [
+              ['🏆 頂大傳播公關／EMBA 碩士', '社交+8、氣質+4、半年薪+14萬/半年', pl => { pl.education = '研究所'; pl.inner.social += 8; pl.outer.charm += 4; pl.schoolSalaryBonus += 14; }],
+              ['🏫 國立公共事務與傳播碩士', '社交+5、智力+3、半年薪+7萬/半年', pl => { pl.education = '研究所'; pl.inner.social += 5; pl.inner.intel += 3; pl.schoolSalaryBonus += 7; }],
+              ['📚 品牌行銷實務碩士', '社交+5、財商+4、半年薪+4萬/半年', pl => { pl.education = '研究所'; pl.inner.social += 5; pl.inner.finIQ += 4; pl.schoolSalaryBonus += 4; }]
+            ],
+            art: [
+              ['🏆 頂尖建築與美學碩士', '氣質+8、智力+4、半年薪+14萬/半年', pl => { pl.education = '研究所'; pl.outer.charm += 8; pl.inner.intel += 4; pl.schoolSalaryBonus += 14; }],
+              ['🏫 國立藝術與空間設計碩士', '氣質+5、社交+4、半年薪+7萬/半年', pl => { pl.education = '研究所'; pl.outer.charm += 5; pl.inner.social += 4; pl.schoolSalaryBonus += 7; }],
+              ['📚 文化創意產業碩士', '氣質+5、財商+4、半年薪+4萬/半年', pl => { pl.education = '研究所'; pl.outer.charm += 5; pl.inner.finIQ += 4; pl.schoolSalaryBonus += 4; }]
+            ],
+            sports: [
+              ['🏆 國家運動科學與競技碩士', '體能+8、心態+5、半年薪+14萬/半年', pl => { pl.education = '研究所'; pl.outer.stamina += 8; pl.inner.mindset += 5; pl.schoolSalaryBonus += 14; }],
+              ['🏫 國立運動醫學研究所', '體能+5、健康+4、半年薪+7萬/半年', pl => { pl.education = '研究所'; pl.outer.stamina += 5; pl.outer.health += 4; pl.schoolSalaryBonus += 7; }],
+              ['📚 運動產業經營碩士', '體能+5、社交+4、半年薪+4萬/半年', pl => { pl.education = '研究所'; pl.outer.stamina += 5; pl.inner.social += 4; pl.schoolSalaryBonus += 4; }]
+            ]
+          };
+          const [t, d, fn] = gradMap[track][tier === 2 ? 0 : tier === 1 ? 1 : 2];
+          schoolTitle = t; bonusDesc = d; applyFn = fn;
         }
 
         const area = document.getElementById('event-area');
@@ -4410,7 +4532,13 @@
           const useSrBoost = game.adBoostLeft > 0;
           if (game.adBoostLeft > 0) game.adBoostLeft -= 1;
           const candidate = createCharacter(0, false, '你（主角）', mustSSR, useSrBoost);
-          if (candidate.rarity === 'SSR') game.ssrPityCount = 0;
+          if (candidate.rarity === 'SSR') {
+            game.ssrPityCount = 0;
+            if (mustSSR || game.drawsLeft <= 0) {
+              game.drawsLeft = 10;
+              game.adBoostLeft = 0;
+            }
+          }
           game.draftPlayer = candidate;
           game.players = [candidate];
           game.viewedCharIdx = 0;
@@ -4666,34 +4794,62 @@
       dream: {
         min: 16, max: 18, badge: '🌟 夢幻職業（16～18 點）', cls: 'from-amber-500/25 to-rose-900/60 border-amber-400 text-amber-200',
         jobs: [
-          { name: '護國神山研發工程師', baseSal: 78, signBonus: 65 },
-          { name: '外商投資銀行分析師', baseSal: 82, signBonus: 70 },
-          { name: 'AI 新創核心工程師', baseSal: 75, signBonus: 60 }
-        ]
+          { name: '護國神山 AI 架構師', baseSal: 78, signBonus: 65 },
+          { name: '外商投資銀行合夥人', baseSal: 82, signBonus: 70 },
+          { name: '國際建築與美學大師', baseSal: 76, signBonus: 62 }
+        ],
+        jobsByTrack: {
+          tech: { name: '護國神山 AI 架構師', baseSal: 79, signBonus: 66 },
+          finance: { name: '外商投資銀行合夥人', baseSal: 82, signBonus: 70 },
+          pr: { name: '跨國品牌公關長 (CCO)', baseSal: 76, signBonus: 62 },
+          art: { name: '國際建築與美學大師', baseSal: 76, signBonus: 62 },
+          sports: { name: '世界級職業運動明星', baseSal: 78, signBonus: 65 }
+        }
       },
       top: {
         min: 12, max: 15, badge: '💎 頂級職業（12～15 點）', cls: 'from-violet-500/25 to-indigo-900/60 border-violet-400 text-violet-200',
         jobs: [
           { name: '竹科 IC 設計工程師', baseSal: 54, signBonus: 32 },
           { name: '金控儲備幹部 (MA)', baseSal: 52, signBonus: 30 },
-          { name: '建築事務所設計師', baseSal: 50, signBonus: 28 }
-        ]
+          { name: '知名建築事務所設計總監', baseSal: 50, signBonus: 28 }
+        ],
+        jobsByTrack: {
+          tech: { name: '竹科 IC 設計工程師', baseSal: 54, signBonus: 32 },
+          finance: { name: '金控儲備幹部 (MA)', baseSal: 52, signBonus: 30 },
+          pr: { name: '企業公關／品牌總監', baseSal: 50, signBonus: 28 },
+          art: { name: '知名建築事務所設計總監', baseSal: 50, signBonus: 28 },
+          sports: { name: '國家代表隊職業選手', baseSal: 51, signBonus: 30 }
+        }
       },
       good: {
         min: 7, max: 11, badge: '💼 優質職業（7～11 點）', cls: 'from-sky-500/25 to-slate-900/80 border-sky-400 text-sky-200',
         jobs: [
-          { name: '軟體工程師 / 外商專員', baseSal: 34, signBonus: 12 },
-          { name: '企業行銷 / 專案企劃', baseSal: 31, signBonus: 10 },
-          { name: '業務開發專員', baseSal: 32, signBonus: 12 }
-        ]
+          { name: '軟體／雲端系統工程師', baseSal: 34, signBonus: 12 },
+          { name: '銀行理財顧問／分析師', baseSal: 32, signBonus: 12 },
+          { name: '企業行銷／業務開發', baseSal: 32, signBonus: 12 }
+        ],
+        jobsByTrack: {
+          tech: { name: '軟體／雲端系統工程師', baseSal: 34, signBonus: 12 },
+          finance: { name: '銀行理財顧問／分析師', baseSal: 33, signBonus: 12 },
+          pr: { name: '企業行銷／業務開發', baseSal: 32, signBonus: 12 },
+          art: { name: '商業空間／視覺設計師', baseSal: 31, signBonus: 10 },
+          sports: { name: '專業健身教練／運動防護師', baseSal: 31, signBonus: 12 }
+        }
       },
       normal: {
         min: 3, max: 6, badge: '🛠️ 普通職業（3～6 點）', cls: 'from-slate-800/90 to-slate-900 border-slate-500 text-slate-200',
         jobs: [
-          { name: '一般行政上班族', baseSal: 21, signBonus: 0 },
-          { name: '餐飲技術專員', baseSal: 19, signBonus: 0 },
-          { name: '門市營運專員', baseSal: 20, signBonus: 0 }
-        ]
+          { name: '機房網管／技術專員', baseSal: 21, signBonus: 0 },
+          { name: '企業會計／金融櫃員', baseSal: 20, signBonus: 0 },
+          { name: '門市營運／客服專員', baseSal: 20, signBonus: 0 }
+        ],
+        jobsByTrack: {
+          tech: { name: '機房網管／技術專員', baseSal: 21, signBonus: 0 },
+          finance: { name: '企業會計／金融櫃員', baseSal: 20, signBonus: 0 },
+          pr: { name: '門市營運／客服專員', baseSal: 20, signBonus: 0 },
+          art: { name: '文創美編／策展助理', baseSal: 19, signBonus: 0 },
+          sports: { name: '運動場館專員／救生員', baseSal: 19, signBonus: 0 }
+        }
       }
     };
 
@@ -4760,10 +4916,12 @@
         let resultBlock = '';
         if (done) {
           const tier = sum >= 16 ? INTERVIEW_TIERS.dream : sum >= 12 ? INTERVIEW_TIERS.top : sum >= 7 ? INTERVIEW_TIERS.good : INTERVIEW_TIERS.normal;
+          const trackId = getCareerTrack(p);
+          const trackInfo = CAREER_TRACKS[trackId] || CAREER_TRACKS.tech;
           if (!chosenOffer) {
-            const pick = tier.jobs[Math.floor(Math.random() * tier.jobs.length)];
+            const pick = (tier.jobsByTrack && tier.jobsByTrack[trackId]) ? tier.jobsByTrack[trackId] : tier.jobs[Math.floor(Math.random() * tier.jobs.length)];
             const finalSal = Math.max(18, Math.round((pick.baseSal + eduBonusSal + statBonusSal + (p.schoolSalaryBonus || 0)) * 0.86));
-            chosenOffer = { tier, pick, finalSal };
+            chosenOffer = { tier, pick, finalSal, trackId, trackInfo };
           }
           resultBlock = `
             <div class="rounded-2xl bg-gradient-to-br ${chosenOffer.tier.cls} border-2 p-4 space-y-2 text-left">
@@ -4772,6 +4930,9 @@
                 <span class="px-2 py-0.5 rounded-lg bg-slate-950/70 text-amber-300 font-mono text-xs font-black">總點數：${sum} / 18</span>
               </div>
               <div class="text-lg sm:text-xl font-black text-white">🎉 錄取職位：${chosenOffer.pick.name}</div>
+              <div class="rounded-xl bg-slate-950/65 border border-sky-400/35 px-3 py-2 text-xs text-sky-200">
+                <span class="font-black text-sky-300">${chosenOffer.trackInfo.name}・${chosenOffer.trackInfo.passiveTitle}</span>：${chosenOffer.trackInfo.passiveDesc}
+              </div>
               <div class="text-xs text-slate-200 space-y-0.5">
                 <div>基礎半年薪 <b>${Math.round(chosenOffer.pick.baseSal * 0.86)} 萬</b> ＋ 學歷與總數值實力加碼 <b class="text-sky-300">+${chosenOffer.finalSal - Math.round(chosenOffer.pick.baseSal * 0.86)} 萬</b></div>
                 <div class="text-sm font-black text-amber-300">💰 最終核定半年薪：${chosenOffer.finalSal} 萬/半年${chosenOffer.pick.signBonus > 0 ? ` ＋ 簽約金 +${chosenOffer.pick.signBonus} 萬` : ''}</div>
@@ -4878,6 +5039,7 @@
           overlay.classList.add('hidden');
           overlay.innerHTML = '';
           p._interviewResult = {
+            careerTrack: chosenOffer.trackId,
             jobName: chosenOffer.pick.name,
             salaryQ: chosenOffer.finalSal,
             signBonus: chosenOffer.pick.signBonus,
@@ -5112,7 +5274,7 @@
           let divTotal = 0;
           Object.entries(pl.holdings).forEach(([sid, qty]) => {
             const st = stockMarket.find(s => s.id === sid);
-            if (st && st.div > 0) divTotal += Math.round(st.price * qty * st.div * (hasTalent(pl, 'stock_oracle') ? 1.5 : 1.0) * (pl.inner.finIQ >= 135 ? 1.25 : 1.0));
+            if (st && st.div > 0) divTotal += Math.round(st.price * qty * st.div * (hasTalent(pl, 'stock_oracle') ? 1.5 : 1.0) * (pl.inner.finIQ >= 135 ? 1.25 : 1.0) * (pl.careerTrack === 'finance' ? 1.15 : 1.0));
           });
           if (divTotal > 0) {
             pl.cash += divTotal;
@@ -5129,6 +5291,13 @@
       if (p.inner.mindset >= 120) { p.outer.health = clamp(p.outer.health + 2); }
       const cnt150 = Object.values(p.inner).filter(v => v >= 150).length;
       if (cnt150 > 0) { const lBonus = cnt150 * 15; p.cash += lBonus; recordTurnFlow(p.id, 'otherNet', lBonus); }
+      if (p.careerTrack === 'tech') {
+        p.cash += 4; recordTurnFlow(p.id, 'otherNet', 4);
+        pushLog('💻【科技研發獎金】職涯被動發動：每半年額外入帳 +4 萬元！');
+      } else if (p.careerTrack === 'sports') {
+        p.cash += 6; recordTurnFlow(p.id, 'otherNet', 6);
+        pushLog('🏅【體育商業代言】職涯被動發動：每半年額外入帳 +6 萬元！');
+      }
       if (hasTalent(p, 'side_hustle')) {
         p.cash += 10;
         pushLog('💻【斜槓接案】天賦發動：本半年額外入帳 +10 萬元！');
@@ -5157,7 +5326,8 @@
           const statSum = p.inner.intel + p.inner.social + p.inner.finIQ + p.outer.charm;
           const baseRate = statSum >= 440 ? 0.20 : statSum >= 360 ? 0.14 : 0.08;
           const underdogBoost = (p.rarity !== 'SSR' && statSum >= 380) ? 0.06 : 0;
-          const raiseAmt = Math.max(6, Math.round(p.salaryQ * (baseRate + underdogBoost)));
+          const techPromoBoost = p.careerTrack === 'tech' ? 0.05 : 0;
+          const raiseAmt = Math.max(6, Math.round(p.salaryQ * (baseRate + underdogBoost + techPromoBoost)));
           p.salaryQ += raiseAmt;
           const promoCount = Object.keys(p._promoDone).length;
           const baseTitle = (p.job || '專業人員').replace(/^(資深|經理級|協理級|總監級)\s*/, '');
@@ -5378,7 +5548,9 @@
         const finDisc = p.inner.finIQ >= 135 ? 0.80 : p.inner.finIQ >= 120 ? 0.84 : p.inner.finIQ >= 75 ? 0.88 : p.inner.finIQ >= 60 ? 0.94 : 1.0;
         const traitBuyMult = (n.trait && n.trait.buyMult) ? n.trait.buyMult : 1.0;
         const talentDisc = hasTalent(p, 'land_vip') ? 0.90 : hasTalent(p, 'street_smart') ? 0.92 : hasTalent(p, 'home_owner') ? 0.94 : 1.0;
-        const buyPrice = Math.round(n.price * finDisc * traitBuyMult * talentDisc);
+        const careerBuyDisc = p.careerTrack === 'finance' ? 0.95 : 1.0;
+        const charmDisc = p.outer.charm >= 95 ? 0.92 : p.outer.charm >= 85 ? 0.96 : 1.0;
+        const buyPrice = Math.round(n.price * finDisc * traitBuyMult * talentDisc * careerBuyDisc * charmDisc);
         const effRent = calcEffectiveRent(n);
         const canBuy = p.cash >= buyPrice;
         const card = `
@@ -5404,7 +5576,7 @@
       if (n.ownerId === p.id) {
         const tierNames = ['', '🏠 特色小店', '🏢 商圈地標', '🏰 頂級園區', '👑 傳奇地王'];
         if (n.level < 4) {
-          const upgPrice = Math.round(n.price * (0.65 + n.level * 0.15) * (hasTalent(p, 'empire_builder') ? 0.80 : 1.0));
+          const upgPrice = Math.round(n.price * (0.65 + n.level * 0.15) * (hasTalent(p, 'empire_builder') ? 0.80 : 1.0) * (p.careerTrack === 'art' ? 0.88 : 1.0));
           const canUpg = p.cash >= upgPrice;
           const curRent = calcEffectiveRent(n).rent;
           const nextRent = calcEffectiveRent({ ...n, level: n.level + 1 }).rent;
@@ -5438,10 +5610,11 @@
       if (n.ownerId !== p.id) {
         const owner = game.players[n.ownerId];
         const eff = calcEffectiveRent(n);
-        let rent = Math.round(eff.rent * (hasTalent(owner, 'host_king') ? 1.20 : hasTalent(owner, 'empire_builder') ? 1.15 : 1.0));
+        const ownerCharmMult = (owner.outer && owner.outer.charm >= 95) ? 1.10 : (owner.outer && owner.outer.charm >= 85) ? 1.05 : 1.0;
+        let rent = Math.round(eff.rent * (hasTalent(owner, 'host_king') ? 1.20 : hasTalent(owner, 'empire_builder') ? 1.15 : 1.0) * (owner.careerTrack === 'art' ? 1.08 : 1.0) * ownerCharmMult);
         const peakNote = eff.isPeak ? '（正值旺季加成！）' : '';
         let discountNote = '';
-        const negChance = hasTalent(p, 'vip_network') ? 0.60 : (p.inner.social >= 120 ? 0.50 : p.inner.social >= 70 ? 0.35 : 0);
+        const negChance = Math.min(0.85, (hasTalent(p, 'vip_network') ? 0.60 : (p.inner.social >= 120 ? 0.50 : p.inner.social >= 70 ? 0.35 : 0)) + (p.careerTrack === 'pr' ? 0.15 : 0));
         if (negChance > 0 && Math.random() < negChance) {
           rent = Math.round(rent * 0.6);
           discountNote = '（高社交談判 6 折！）';
@@ -5463,7 +5636,8 @@
         renderTokensOnMap();
 
         // Offer to buy out the opponent's property!
-        const buyoutDisc = (p.inner.social >= 135 || hasTalent(p, 'buyout_shark')) ? 0.85 : 1.0;
+        const charmBoDisc = p.outer.charm >= 95 ? 0.92 : p.outer.charm >= 85 ? 0.96 : 1.0;
+        const buyoutDisc = ((p.inner.social >= 135 || hasTalent(p, 'buyout_shark')) ? 0.85 : 1.0) * (p.careerTrack === 'pr' ? 0.92 : 1.0) * charmBoDisc;
         const buyoutPrice = Math.round(n.price * (1.45 + n.level * 0.45) * buyoutDisc);
         const canBuyout = p.cash >= buyoutPrice;
         const card = `
@@ -5492,7 +5666,8 @@
     function finishPlayerTurnAndRunAI() {
       const p = game.players[0];
       // Half-yearly health wear (increases slightly after age 40)
-      const wear = p.age >= 40 ? (Math.random() < 0.45 ? 8 : 4) : (Math.random() < 0.40 ? 6 : 3);
+      let wear = p.age >= 40 ? (Math.random() < 0.45 ? 8 : 4) : (Math.random() < 0.40 ? 6 : 3);
+      if (p.careerTrack === 'sports') wear = Math.max(1, Math.round(wear * 0.5));
       p.outer.health = clamp(p.outer.health - wear, 0, 100);
       if (p.outer.health <= 0) {
         if (hasTalent(p, 'iron_will')) {
@@ -5573,6 +5748,8 @@
         if (aiUpkeep) recordTurnFlow(ai.id, 'otherNet', -aiUpkeep);
 
         // AI Talent Passives & Organic Career Experience Growth
+        if (ai.careerTrack === 'tech') { ai.cash += 4; recordTurnFlow(ai.id, 'otherNet', 4); }
+        else if (ai.careerTrack === 'sports') { ai.cash += 6; recordTurnFlow(ai.id, 'otherNet', 6); }
         if (hasTalent(ai, 'side_hustle')) { ai.cash += 10; recordTurnFlow(ai.id, 'otherNet', 10); }
         if ((hasTalent(ai, 'steady_saver') || hasTalent(ai, 'angel_investor')) && ai.cash > 0) {
           const rate = hasTalent(ai, 'angel_investor') ? 0.04 : 0.03;
@@ -5615,7 +5792,8 @@
             const statSum = ai.inner.intel + ai.inner.social + ai.inner.finIQ + ai.outer.charm;
             const baseRate = statSum >= 440 ? 0.20 : statSum >= 360 ? 0.14 : 0.08;
             const underdogBoost = (ai.rarity !== 'SSR' && statSum >= 380) ? 0.06 : 0;
-            const raiseAmt = Math.max(5, Math.round(ai.salaryQ * (baseRate + underdogBoost)));
+            const techPromoBoost = ai.careerTrack === 'tech' ? 0.05 : 0;
+            const raiseAmt = Math.max(5, Math.round(ai.salaryQ * (baseRate + underdogBoost + techPromoBoost)));
             ai.salaryQ += raiseAmt;
             const promoCount = Object.keys(ai._promoDone).length;
             const baseTitle = (ai.job || '專業人員').replace(/^(資深|經理級|協理級|總監級)\s*/, '');
@@ -5883,6 +6061,12 @@
           <div class="text-xs font-bold text-amber-300">✨ 專屬天賦（${ch.rarity} · ${ch.titleTag || ''}）</div>
           ${renderTalentBadgesHTML(ch)}
         </div>
+        ${ch.careerTrack && CAREER_TRACKS[ch.careerTrack] ? `
+          <div class="rounded-xl bg-sky-500/10 border border-sky-400/40 px-3 py-2 text-xs">
+            <div class="font-bold text-sky-300">💼 職涯路線被動｜${CAREER_TRACKS[ch.careerTrack].name}（${CAREER_TRACKS[ch.careerTrack].passiveTitle}）</div>
+            <div class="text-slate-300 mt-0.5">${CAREER_TRACKS[ch.careerTrack].passiveDesc}</div>
+          </div>
+        ` : ''}
         ${(() => {
           const bTags = getBreakthroughTags(ch);
           if (!bTags.length) return '';
@@ -6727,14 +6911,14 @@
             <div class="font-bold text-white">2. 角色養成（0～22 歲）</div>
             <div class="pl-3 space-y-0.5 text-slate-300">
               <div>1. 一年兩次事件，每次選擇有 <strong class="text-amber-300">15 秒倒數</strong>（逾時自動選 A），並依<strong class="text-sky-300">擲骰結果</strong>決定成長幅度。</div>
-              <div>2. 12／15／18／22 歲設有升學分發，決定錄取名校與未來半年薪加成。</div>
+              <div>2. 12／15／18／22 歲設有升學分發，國中起依當下最高專長分流（高中／大學／研究所分成科技、商管、公關、建築藝術、體育五大系所），決定錄取名校與未來半年薪加成。</div>
             </div>
           </div>
           <div class="space-y-1">
-            <div class="font-bold text-white">3. 職場面試</div>
+            <div class="font-bold text-white">3. 職場面試與五大職涯被動</div>
             <div class="pl-3 space-y-0.5 text-slate-300">
-              <div>1. 職等分 4 級：夢幻職業、頂級職業、優質職業、普通職業。</div>
-              <div>2. 依學歷與綜合數值總和決定起始<strong class="text-amber-300">半年薪（萬元／半年）</strong>。</div>
+              <div>1. 職等分 4 級（夢幻／頂級／優質／普通），並依你的養成路線錄取對應職稱（科技研發、商管財金、公關媒體、建築美學、體育健康）。</div>
+              <div>2. 五大路線各自附帶<strong class="text-sky-300">大富翁專屬賺錢被動</strong>（研發獎金＋升遷加碼、股息＋購地折扣、談判減租＋收購折扣、升級折扣＋租金加成、健康耗損減半＋代言獎金）。</div>
             </div>
           </div>
           <div class="space-y-1">
@@ -6800,7 +6984,7 @@
       const page3Html = `
         <div class="rounded-2xl bg-gradient-to-br from-fuchsia-950/60 to-slate-900 border border-fuchsia-400/50 p-3.5 space-y-2 text-xs">
           <div class="text-sm font-black text-fuchsia-300">🔥 內在數值破百（120 / 135 / 150+）超凡境界獎勵</div>
-          <div class="text-slate-300">內在數值突破以下門檻將解鎖對應被動神技：</div>
+          <div class="text-slate-300">內在數值突破以下門檻將解鎖對應被動神技；此外外在<strong class="text-amber-300">氣質 ≥ 85／95</strong>也享有購地與收購 96／92 折、收租 +5%／+10% 與終局積分加成：</div>
           <div class="grid grid-cols-1 sm:grid-cols-3 gap-2">
             <div class="bg-sky-500/15 border border-sky-400/40 rounded-xl p-2.5 space-y-1">
               <div class="font-black text-sky-300">✨ 120+ 大師境</div>
@@ -6968,7 +7152,8 @@
         const mindsetPts = Math.round(pl.inner.mindset * 1.2);
         const socialPts = Math.round(pl.inner.social * 1.0);
         const healthPts = Math.round(pl.outer.health * 1.1);
-        const rawScore = net * 0.08 + props * 25 + pl.inner.mindset * 1.2 + pl.inner.social * 1.0 + pl.outer.health * 1.1;
+        const charmPts = (pl.outer && pl.outer.charm >= 95) ? 150 : (pl.outer && pl.outer.charm >= 85) ? 70 : 0;
+        const rawScore = net * 0.08 + props * 25 + pl.inner.mindset * 1.2 + pl.inner.social * 1.0 + pl.outer.health * 1.1 + charmPts;
         const cnt130End = Object.values(pl.inner || {}).filter(v => v >= 150).length;
         const talentMult = hasTalent(pl, 'self_made') ? 1.35 : hasTalent(pl, 'late_bloomer') ? 1.25 : hasTalent(pl, 'street_smart') ? 1.20 : hasTalent(pl, 'night_owl') ? 1.18 : 1.0;
         const talentMultLabel = hasTalent(pl, 'self_made') ? '白手起家 ×1.35' : hasTalent(pl, 'late_bloomer') ? '大器晚成 ×1.25' : hasTalent(pl, 'street_smart') ? '草根韌性 ×1.20' : hasTalent(pl, 'night_owl') ? '苦讀翻身 ×1.18' : '無倍率 ×1.0';
@@ -6981,7 +7166,8 @@
           { label: '地產版圖 (地產數×25)', detail: `${props} 塊 × 25`, pts: propPts },
           { label: '心態素質 (心態×1.2)', detail: `${pl.inner.mindset} × 1.2`, pts: mindsetPts },
           { label: '社交人脈 (社交×1.0)', detail: `${pl.inner.social} × 1.0`, pts: socialPts },
-          { label: '健康長壽 (健康×1.1)', detail: `${pl.outer.health} × 1.1`, pts: healthPts }
+          { label: '健康長壽 (健康×1.1)', detail: `${pl.outer.health} × 1.1`, pts: healthPts },
+          ...(charmPts > 0 ? [{ label: '氣質風範加成', detail: `氣質 ${pl.outer.charm}`, pts: charmPts }] : [])
         ];
         const maxPts = Math.max(...parts.map(x => x.pts));
 
@@ -7117,8 +7303,24 @@
         syncPhaseBGM();
       }
     };
-    window.addEventListener('pointerdown', unlockInitialBGM, { once: true });
+    const resumeAudioIfNeeded = () => {
+      if (soundOn && bgmOn) {
+        const ctx = getAC();
+        if (ctx && ctx.state !== 'running') {
+          ctx.resume().then(() => syncPhaseBGM()).catch(() => {});
+        } else {
+          syncPhaseBGM();
+        }
+      }
+    };
+    window.addEventListener('pointerdown', resumeAudioIfNeeded, { passive: true });
+    window.addEventListener('touchstart', resumeAudioIfNeeded, { passive: true });
     window.addEventListener('keydown', unlockInitialBGM, { once: true });
+    document.addEventListener('visibilitychange', () => {
+      if (document.visibilityState === 'visible') resumeAudioIfNeeded();
+    });
+    window.addEventListener('pageshow', resumeAudioIfNeeded);
+    window.addEventListener('focus', resumeAudioIfNeeded);
 
     document.getElementById('btn-regen-map').addEventListener('click', () => {
       generate120NodeBoard();
@@ -7442,7 +7644,9 @@
       }
       const landBtn = e.target.closest('[data-land-act]');
       if (landBtn) {
-        if (game.busy || landBtn.disabled) return;
+        if (landBtn.disabled || game._landActLocked) return;
+        game._landActLocked = true;
+        setTimeout(() => { game._landActLocked = false; }, 300);
         const cardBox = landBtn.closest('.rounded-2xl');
         if (cardBox) cardBox.querySelectorAll('[data-land-act]').forEach(b => b.disabled = true);
         const act = landBtn.getAttribute('data-land-act');
