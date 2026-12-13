@@ -719,11 +719,12 @@
       [146.83, 220.00, 261.63, 329.63, 440.00], // Dm9
       [196.00, 246.94, 293.66, 329.63, 392.00]  // G6
     ];
-    function playSoftBGMNote(freq, dur = 0.85, vol = 0.018) {
+    let nurtureNextTime = 0;
+    function playSoftBGMNote(freq, dur = 0.85, vol = 0.018, when = null) {
       if (!soundOn || !bgmOn || game.phase !== 'nurturing') return;
       const ctx = getAC();
       if (!ctx || ctx.state === 'suspended') return;
-      const now = ctx.currentTime;
+      const now = when != null ? when : ctx.currentTime;
       const osc = ctx.createOscillator(), filt = ctx.createBiquadFilter(), g = ctx.createGain();
       osc.type = 'sine';
       osc.frequency.setValueAtTime(freq, now);
@@ -737,22 +738,30 @@
     }
     function startNurtureBGM() {
       if (bgmTimer || !soundOn || !bgmOn) return;
+      nurtureNextTime = 0;
       bgmTimer = setInterval(() => {
         if (!soundOn || !bgmOn || game.phase !== 'nurturing') return;
-        const chordIdx = Math.floor(bgmStep / 6) % BGM_CHORDS.length;
-        const noteIdx = bgmStep % 6;
-        const chord = BGM_CHORDS[chordIdx];
-        if (noteIdx === 0) playSoftBGMNote(chord[0] * 0.5, 1.8, 0.016);
-        const f = chord[noteIdx % chord.length];
-        playSoftBGMNote(f, 0.9, 0.015);
-        bgmStep++;
-      }, 460);
+        const ctx = getAC();
+        if (!ctx || ctx.state === 'suspended') return;
+        if (nurtureNextTime < ctx.currentTime - 0.35) nurtureNextTime = ctx.currentTime + 0.04;
+        while (nurtureNextTime < ctx.currentTime + 0.18) {
+          const chordIdx = Math.floor(bgmStep / 6) % BGM_CHORDS.length;
+          const noteIdx = bgmStep % 6;
+          const chord = BGM_CHORDS[chordIdx];
+          if (noteIdx === 0) playSoftBGMNote(chord[0] * 0.5, 1.8, 0.016, nurtureNextTime);
+          const f = chord[noteIdx % chord.length];
+          playSoftBGMNote(f, 0.9, 0.015, nurtureNextTime);
+          nurtureNextTime += 0.46;
+          bgmStep++;
+        }
+      }, 50);
     }
     function stopNurtureBGM() {
       if (bgmTimer) {
         clearInterval(bgmTimer);
         bgmTimer = null;
       }
+      nurtureNextTime = 0;
     }
     let setupBgmTimer = null;
     let setupBgmStep = 0;
@@ -780,14 +789,18 @@
       [261.63, 329.63, 392.00], [164.81, 246.94, 329.63],
       [174.61, 220.00, 261.63], [196.00, 246.94, 392.00]
     ];
+    let setupNextTime = 0;
     function startSetupBGM() {
       if (setupBgmTimer || !soundOn || !bgmOn || game.phase !== 'setup' || quizBgmTimer) return;
+      setupNextTime = 0;
       setupBgmTimer = setInterval(() => {
         if (!soundOn || !bgmOn || game.phase !== 'setup' || quizBgmTimer) { stopSetupBGM(); return; }
         const ctx = getAC();
         if (!ctx || ctx.state === 'suspended') return;
-        const now = ctx.currentTime;
-        const step = setupBgmStep % 64;
+        if (setupNextTime < ctx.currentTime - 0.35) setupNextTime = ctx.currentTime + 0.04;
+        while (setupNextTime < ctx.currentTime + 0.16) {
+          const now = setupNextTime;
+          const step = setupBgmStep % 64;
 
         // Bright youthful pluck melody
         const mOsc = ctx.createOscillator(), mFilt = ctx.createBiquadFilter(), mGain = ctx.createGain();
@@ -828,14 +841,17 @@
             cOsc.start(now); cOsc.stop(now + 0.75);
           });
         }
-        setupBgmStep++;
-      }, 235);
+          setupNextTime += 0.235;
+          setupBgmStep++;
+        }
+      }, 50);
     }
     function stopSetupBGM() {
       if (setupBgmTimer) {
         clearInterval(setupBgmTimer);
         setupBgmTimer = null;
       }
+      setupNextTime = 0;
     }
 
     let monopolyBgmTimer = null;
@@ -858,14 +874,18 @@
       196.00, 196.00, 164.81, 164.81, 130.81, 130.81, 146.83, 146.83,
       196.00, 196.00, 246.94, 246.94, 130.81, 146.83, 196.00, 146.83
     ];
+    let monopolyNextTime = 0;
     function startMonopolyBGM() {
       if (monopolyBgmTimer || !soundOn || !bgmOn || game.phase !== 'monopoly' || quizBgmTimer) return;
+      monopolyNextTime = 0;
       monopolyBgmTimer = setInterval(() => {
         if (!soundOn || !bgmOn || game.phase !== 'monopoly' || quizBgmTimer) { stopMonopolyBGM(); return; }
         const ctx = getAC();
         if (!ctx || ctx.state === 'suspended') return;
-        const now = ctx.currentTime;
-        const step = monopolyBgmStep % 64;
+        if (monopolyNextTime < ctx.currentTime - 0.35) monopolyNextTime = ctx.currentTime + 0.04;
+        while (monopolyNextTime < ctx.currentTime + 0.16) {
+          const now = monopolyNextTime;
+          const step = monopolyBgmStep % 64;
 
         // Energetic upbeat synth-pluck melody (skip occasional step for funky bounce)
         if (step % 16 !== 7 && step % 16 !== 15) {
@@ -917,14 +937,17 @@
           hOsc.connect(hGain); hGain.connect(ctx.destination);
           hOsc.start(now); hOsc.stop(now + 0.045);
         }
-        monopolyBgmStep++;
-      }, 215);
+          monopolyNextTime += 0.215;
+          monopolyBgmStep++;
+        }
+      }, 50);
     }
     function stopMonopolyBGM() {
       if (monopolyBgmTimer) {
         clearInterval(monopolyBgmTimer);
         monopolyBgmTimer = null;
       }
+      monopolyNextTime = 0;
     }
     function stopAllPhaseBGM() {
       stopSetupBGM();
@@ -1701,6 +1724,7 @@
     }
 
     function openBuyLandQuizModal(n, baseBuyPrice, isBuyout = false) {
+      if (document.getElementById('quiz-stage-root')) return;
       const p = game.players[0];
       const questions = buildDistrictQuiz(n);
       const totalQ = questions.length;
@@ -1823,7 +1847,7 @@
                 playBuyLandSFX();
                 playGridFX('buy', n, n, `💼 成功收購 ${n.town === '琉球鄉' ? '小琉球' : n.town}！`);
                 if (typeof confetti === 'function') confetti({ particleCount: got60 ? 90 : (got80 ? 55 : 35), spread: 65, origin: { y: 0.6 } });
-              } else {
+              } else if (n.ownerId == null) {
                 p.cash -= finalPrice;
                 recordTurnFlow(p.id, 'investNet', -finalPrice);
                 n.ownerId = p.id;
@@ -1840,6 +1864,7 @@
             renderBoardSVG();
             renderStatusPanel();
             renderTokensOnMap();
+            renderMonopolyLog();
             if (passed && p.cash >= 0) {
               game.busy = true;
               updatePhaseUI();
@@ -7417,11 +7442,16 @@
       }
       const landBtn = e.target.closest('[data-land-act]');
       if (landBtn) {
+        if (game.busy || landBtn.disabled) return;
+        const cardBox = landBtn.closest('.rounded-2xl');
+        if (cardBox) cardBox.querySelectorAll('[data-land-act]').forEach(b => b.disabled = true);
         const act = landBtn.getAttribute('data-land-act');
         const price = Number(landBtn.getAttribute('data-price') || 0);
         const p = game.players[0];
         const n = nodeById.get(p.nodeId);
-        if (act === 'buy' && p.cash >= price) {
+        // Immediately close/clear the action card so it can never be double-clicked
+        renderMonopolyLog();
+        if (act === 'buy' && n.ownerId == null && p.cash >= price) {
           openBuyLandQuizModal(n, price);
           return;
         } else if (act === 'upgrade' && p.cash >= price) {
@@ -7429,6 +7459,7 @@
           pushLog(`🏗️ 將【${n.county}${n.town}】升級至 Lv.${n.level}！`);
           playUpgradeSFX();
           playGridFX('upgrade', n, n, `⬆️ ${n.town === '琉球鄉' ? '小琉球' : n.town} 升級至 Lv.${n.level}！`);
+          renderMonopolyLog();
         } else if (act === 'buyout' && p.cash >= price && n.ownerId != null && n.ownerId !== p.id) {
           openBuyLandQuizModal(n, price, true);
           return;
