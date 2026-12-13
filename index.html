@@ -1700,7 +1700,7 @@
       return picked;
     }
 
-    function openBuyLandQuizModal(n, baseBuyPrice) {
+    function openBuyLandQuizModal(n, baseBuyPrice, isBuyout = false) {
       const p = game.players[0];
       const questions = buildDistrictQuiz(n);
       const totalQ = questions.length;
@@ -1712,7 +1712,7 @@
         if (quizTimerId) { clearInterval(quizTimerId); quizTimerId = null; }
       };
 
-      openModal(`📝 購地問答｜${n.county} ${n.town}`, `${renderBannerAdSlotHTML('quiz-top', 'mb-3')}<div id="quiz-stage-root"></div>`, { lockClose: true });
+      openModal(`${isBuyout ? '💼 併購問答' : '📝 購地問答'}｜${n.county} ${n.town}`, `${renderBannerAdSlotHTML('quiz-top', 'mb-3')}<div id="quiz-stage-root"></div>`, { lockClose: true });
 
       const renderQuiz = () => {
         clearQuizTimer();
@@ -1720,7 +1720,7 @@
         const disc60Price = Math.round(baseBuyPrice * 0.6);
         const buildTierLampBar = (cnt) => {
           const tiers = [
-            { idx: 0, title: '答對 0 題', sub: '無法購買', litCls: 'bg-rose-500/25 border-rose-400 text-rose-200 shadow-[0_0_16px_rgba(244,63,94,0.45)] scale-[1.02]', dotCls: 'bg-rose-400 shadow-[0_0_8px_rgba(251,113,133,0.95)]' },
+            { idx: 0, title: '答對 0 題', sub: isBuyout ? '無法收購' : '無法購買', litCls: 'bg-rose-500/25 border-rose-400 text-rose-200 shadow-[0_0_16px_rgba(244,63,94,0.45)] scale-[1.02]', dotCls: 'bg-rose-400 shadow-[0_0_8px_rgba(251,113,133,0.95)]' },
             { idx: 1, title: '答對 1 題', sub: `原價 ${baseBuyPrice} 萬`, litCls: 'bg-emerald-500/25 border-emerald-400 text-emerald-200 shadow-[0_0_16px_rgba(16,185,129,0.5)] scale-[1.02]', passCls: 'bg-emerald-500/12 border-emerald-500/50 text-emerald-300/90', dotCls: 'bg-emerald-400 shadow-[0_0_8px_rgba(52,211,153,0.95)]' },
             { idx: 2, title: '答對 2 題', sub: `8 折 ${disc80Price} 萬`, litCls: 'bg-sky-500/25 border-sky-400 text-sky-200 shadow-[0_0_18px_rgba(56,189,248,0.55)] scale-[1.02]', passCls: 'bg-sky-500/12 border-sky-500/50 text-sky-300/90', dotCls: 'bg-sky-400 shadow-[0_0_8px_rgba(56,189,248,0.95)]' },
             { idx: 3, title: '3 題全對', sub: `6 折 ${disc60Price} 萬`, litCls: 'bg-amber-500/30 border-amber-400 text-amber-200 shadow-[0_0_20px_rgba(251,191,36,0.65)] scale-[1.03]', passCls: 'bg-amber-500/15 border-amber-400/60 text-amber-200', dotCls: 'bg-amber-300 shadow-[0_0_10px_rgba(252,211,77,1)]' }
@@ -1771,7 +1771,7 @@
                 : 'from-emerald-950/85 to-slate-900 border-emerald-400/70';
           const scoreColor = !passed ? 'text-rose-400' : (got60 ? 'text-amber-300' : (got80 ? 'text-sky-300' : 'text-emerald-300'));
           const resultTitle = !passed
-            ? '😢 挑戰失敗！本回合無法購地'
+            ? (isBuyout ? '😢 挑戰失敗！本回合無法收購' : '😢 挑戰失敗！本回合無法購地')
             : got60
               ? `🌟 台灣通神人！<span class="text-amber-300 font-mono">3</span> 題全對享 <span class="text-amber-300 font-mono">6 折</span>（<span class="text-emerald-300 font-mono">${finalPrice} 萬</span>）`
               : got80
@@ -1783,7 +1783,7 @@
               ? `<span class="text-amber-300 font-mono font-black text-lg">3</span> 題全對！原價 <span class="text-slate-300 font-mono font-black line-through">${baseBuyPrice} 萬</span> 直接打 <span class="text-amber-300 font-mono font-black text-lg">6 折</span>，現省 <span class="text-emerald-400 font-mono font-black text-xl">${savedAmt} 萬</span>！`
               : got80
                 ? `答對 <span class="text-sky-300 font-mono font-black text-lg">2 / ${totalQ}</span> 題！原價 <span class="text-slate-300 font-mono font-black line-through">${baseBuyPrice} 萬</span> 享 <span class="text-sky-300 font-mono font-black text-lg">8 折</span> 優惠，省下 <span class="text-emerald-400 font-mono font-black text-xl">${savedAmt} 萬</span>！`
-                : `答對 <span class="text-emerald-300 font-mono font-black text-lg">1 / ${totalQ}</span> 題（達購地門檻），順利以原價 <span class="text-amber-300 font-mono font-black text-lg">${finalPrice} 萬</span> 買下【<span class="text-sky-200 font-bold">${n.county}${n.town}</span>】！`;
+                : `答對 <span class="text-emerald-300 font-mono font-black text-lg">1 / ${totalQ}</span> 題（達${isBuyout ? '收購' : '購地'}門檻），順利以原價 <span class="text-amber-300 font-mono font-black text-lg">${finalPrice} 萬</span> ${isBuyout ? '收購' : '買下'}【<span class="text-sky-200 font-bold">${n.county}${n.town}</span>】！`;
 
           const doneHtml = `
             <div class="space-y-3">
@@ -1793,7 +1793,7 @@
                 <div class="text-2xl sm:text-3xl font-black text-white leading-snug">${resultTitle}</div>
                 <p class="text-base sm:text-lg text-slate-100 leading-relaxed font-semibold">${resultSub}</p>
                 <button id="btn-quiz-finish" type="button" class="w-full py-3.5 rounded-xl ${passed ? 'bg-emerald-500 hover:bg-emerald-400 text-slate-950' : 'bg-slate-700 hover:bg-slate-600 text-white'} font-black text-base sm:text-lg shadow-lg transition">
-                  ${passed ? `🏠 確認成交（-${finalPrice} 萬元）` : '確認並結束回合'}
+                  ${passed ? `${isBuyout ? '💼 確認收購' : '🏠 確認成交'}（-${finalPrice} 萬元）` : '確認並結束回合'}
                 </button>
                 <div class="text-xs sm:text-sm font-bold text-amber-300/95">⏱️ 結算畫面將於 3 秒後自動關閉並繼續遊戲（也可直接點擊上方按鈕）</div>
               </div>
@@ -1810,16 +1810,31 @@
             if (quizFinishAutoTimer) { clearTimeout(quizFinishAutoTimer); quizFinishAutoTimer = null; }
             closeModal(true);
             if (passed && p.cash >= finalPrice) {
-              p.cash -= finalPrice;
-              recordTurnFlow(p.id, 'investNet', -finalPrice);
-              n.ownerId = p.id;
-              n.level = 1;
-              pushLog(`🏠 通過【${n.county}${n.town}】問答（答對 ${correctCount}/${totalQ} 題${discountTag}），成功購入地產（<span class="text-rose-400 font-bold">花費 ${finalPrice} 萬</span>）！`);
-              playBuyLandSFX();
-              playGridFX('buy', n, n, `🏠 成功購入 ${n.town === '琉球鄉' ? '小琉球' : n.town}！`);
-              if (typeof confetti === 'function') confetti({ particleCount: got60 ? 90 : (got80 ? 55 : 30), spread: 65, origin: { y: 0.6 } });
+              if (isBuyout && n.ownerId != null && n.ownerId !== p.id) {
+                const prevOwner = game.players[n.ownerId];
+                p.cash -= finalPrice;
+                recordTurnFlow(p.id, 'investNet', -finalPrice);
+                if (prevOwner) {
+                  prevOwner.cash += finalPrice;
+                  recordTurnFlow(prevOwner.id, 'investNet', finalPrice);
+                }
+                n.ownerId = p.id;
+                pushLog(`💼 通過【${n.county}${n.town}】併購問答（答對 ${correctCount}/${totalQ} 題${discountTag}），成功收購 ${prevOwner ? prevOwner.name : '對手'} 地產（Lv.${n.level}，花費 ${finalPrice} 萬）！`);
+                playBuyLandSFX();
+                playGridFX('buy', n, n, `💼 成功收購 ${n.town === '琉球鄉' ? '小琉球' : n.town}！`);
+                if (typeof confetti === 'function') confetti({ particleCount: got60 ? 90 : (got80 ? 55 : 35), spread: 65, origin: { y: 0.6 } });
+              } else {
+                p.cash -= finalPrice;
+                recordTurnFlow(p.id, 'investNet', -finalPrice);
+                n.ownerId = p.id;
+                n.level = 1;
+                pushLog(`🏠 通過【${n.county}${n.town}】問答（答對 ${correctCount}/${totalQ} 題${discountTag}），成功購入地產（<span class="text-rose-400 font-bold">花費 ${finalPrice} 萬</span>）！`);
+                playBuyLandSFX();
+                playGridFX('buy', n, n, `🏠 成功購入 ${n.town === '琉球鄉' ? '小琉球' : n.town}！`);
+                if (typeof confetti === 'function') confetti({ particleCount: got60 ? 90 : (got80 ? 55 : 30), spread: 65, origin: { y: 0.6 } });
+              }
             } else {
-              pushLog(`📝 【${n.county}${n.town}】購地問答未達標（答對 0/${totalQ} 題），本回合未購買。`);
+              pushLog(`📝 【${n.county}${n.town}】${isBuyout ? '併購' : '購地'}問答未達標（答對 0/${totalQ} 題），本回合未${isBuyout ? '收購' : '購買'}。`);
             }
             updateExploreMapColors();
             renderBoardSVG();
@@ -4041,6 +4056,40 @@
       }
     }
 
+    function applyRarityFocusGrowth(ch, focusKeys, remainRatio = 1) {
+      const keys = (focusKeys && focusKeys.length > 0) ? focusKeys : ['intel', 'finIQ', 'social'];
+      const rarity = ch.rarity || 'N';
+      if (rarity === 'N') {
+        const k0 = keys[0];
+        ch.inner[k0] = clampInner(ch.inner[k0] + Math.round((15 + Math.random() * 9) * remainRatio));
+      } else if (rarity === 'R') {
+        const k0 = keys[0], k1 = keys[1] || 'mindset';
+        ch.inner[k0] = clampInner(ch.inner[k0] + Math.round((24 + Math.random() * 10) * remainRatio));
+        ch.inner[k1] = clampInner(ch.inner[k1] + Math.round((13 + Math.random() * 8) * remainRatio));
+        if (remainRatio >= 0.6 && Math.random() < 0.72) {
+          ch.inner[k0] = Math.max(ch.inner[k0], 100 + Math.floor(Math.random() * 6));
+        }
+      } else if (rarity === 'SR') {
+        const k0 = keys[0], k1 = keys[1] || 'mindset';
+        ch.inner[k0] = clampInner(ch.inner[k0] + Math.round((28 + Math.random() * 12) * remainRatio));
+        ch.inner[k1] = clampInner(ch.inner[k1] + Math.round((24 + Math.random() * 10) * remainRatio));
+        if (remainRatio >= 0.6) {
+          if (Math.random() < 0.90) ch.inner[k0] = Math.max(ch.inner[k0], 101 + Math.floor(Math.random() * 9));
+          if (Math.random() < 0.75) ch.inner[k1] = Math.max(ch.inner[k1], 100 + Math.floor(Math.random() * 7));
+        }
+      } else { // SSR
+        const k0 = keys[0], k1 = keys[1] || 'mindset', k2 = keys[2] || 'luck';
+        ch.inner[k0] = clampInner(ch.inner[k0] + Math.round((34 + Math.random() * 12) * remainRatio));
+        ch.inner[k1] = clampInner(ch.inner[k1] + Math.round((30 + Math.random() * 10) * remainRatio));
+        ch.inner[k2] = clampInner(ch.inner[k2] + Math.round((24 + Math.random() * 10) * remainRatio));
+        if (remainRatio >= 0.6) {
+          ch.inner[k0] = Math.max(ch.inner[k0], 105 + Math.floor(Math.random() * 10));
+          ch.inner[k1] = Math.max(ch.inner[k1], 102 + Math.floor(Math.random() * 8));
+          if (Math.random() < 0.85) ch.inner[k2] = Math.max(ch.inner[k2], 100 + Math.floor(Math.random() * 7));
+        }
+      }
+    }
+
     function simulateAINurturing(ai) {
       const eduRoll = Math.random();
       const targetAge = eduRoll < 0.16 ? 18 : eduRoll < 0.72 ? 22 : 24;
@@ -4076,6 +4125,15 @@
       ai.outer.stamina = clamp(ai.outer.stamina + Math.round(archGain.stamina * mult + randn() * 5));
       ai.outer.charm = clamp(ai.outer.charm + Math.round(archGain.charm * mult + randn() * 5));
       ai.outer.health = clamp(Math.max(76, ai.outer.health + Math.round(randn() * 5)));
+
+      const aiFocus = arch === 'scholar'
+        ? ['intel', 'mindset', 'finIQ']
+        : arch === 'social'
+          ? ['social', 'finIQ', 'luck']
+          : arch === 'investor'
+            ? ['finIQ', 'intel', 'luck']
+            : ['intel', 'social', 'finIQ'];
+      applyRarityFocusGrowth(ai, aiFocus, yearsFactor);
 
       // Simulated school admission salary bonus & youth savings (part-time / scholarships)
       const eduBonusBase = targetAge === 24 ? 12 : targetAge === 22 ? 7 : 3;
@@ -4814,11 +4872,34 @@
       const btn = document.getElementById('btn-fast-nurture');
       if (btn) { btn.disabled = true; btn.remove(); }
       const p = game.players[0];
+      const skippedYears = Math.max(1, 22 - (p.age || 0));
+      const remainRatio = Math.min(1, skippedYears / 22);
+      const rarityBonus = p.rarity === 'SSR' ? 1.12 : p.rarity === 'SR' ? 1.06 : 1.0;
+      const mult = remainRatio * rarityBonus;
+
       p.age = 22;
-      p.inner.intel = clampInner(p.inner.intel + 14);
-      p.inner.social = clampInner(p.inner.social + 10);
-      p.inner.finIQ = clampInner(p.inner.finIQ + 12);
-      p.outer.charm = clamp(p.outer.charm + 10);
+      p.inner.intel = clampInner(p.inner.intel + Math.round((25 + randn() * 4) * mult));
+      p.inner.social = clampInner(p.inner.social + Math.round((22 + randn() * 4) * mult));
+      p.inner.mindset = clampInner(p.inner.mindset + Math.round((20 + randn() * 4) * mult));
+      p.inner.morality = clampInner(p.inner.morality + Math.round((13 + randn() * 4) * mult));
+      p.inner.luck = clampInner(p.inner.luck + Math.round((15 + randn() * 4) * mult));
+      p.inner.finIQ = clampInner(p.inner.finIQ + Math.round((24 + randn() * 4) * mult));
+      p.outer.stamina = clamp(p.outer.stamina + Math.round((14 + randn() * 4) * mult));
+      p.outer.charm = clamp(p.outer.charm + Math.round((18 + randn() * 4) * mult));
+      p.outer.health = clamp(Math.max(78, p.outer.health));
+      const pFocus = Object.entries(p.inner)
+        .sort((a, b) => b[1] - a[1])
+        .slice(0, 3)
+        .map(e => e[0]);
+      applyRarityFocusGrowth(p, pFocus, remainRatio);
+      growBodyToAge(p, 22);
+
+      // Add fair remaining school bonus & youth savings if skipped before uni graduation
+      if (!p.examsDone || !p.examsDone.uni) {
+        p.schoolSalaryBonus = (p.schoolSalaryBonus || 0) + Math.max(3, Math.round((7 + Math.random() * 5) * remainRatio));
+      }
+      p.cash = (p.cash || 0) + Math.max(8, Math.round((22 + Math.random() * 18) * remainRatio));
+
       beginSocietyTransition('大學畢業');
     }
 
@@ -5371,7 +5452,7 @@
               <div>收購買斷金額：<strong class="text-amber-300 font-mono text-sm">${buyoutPrice} 萬元</strong></div>
             </div>
             <div class="grid grid-cols-2 gap-2">
-              <button type="button" data-land-act="buyout" data-price="${buyoutPrice}" class="py-2 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-black text-xs transition disabled:opacity-40" ${canBuyout ? '' : 'disabled'}>${canBuyout ? `💼 收購 (${buyoutPrice}萬)` : `現金不足 (差${buyoutPrice - p.cash}萬)`}</button>
+              <button type="button" data-land-act="buyout" data-price="${buyoutPrice}" class="py-2 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-black text-xs transition disabled:opacity-40" ${canBuyout ? '' : 'disabled'}>${canBuyout ? `💼 問答收購 (${buyoutPrice}萬)` : `現金不足 (差${buyoutPrice - p.cash}萬)`}</button>
               <button type="button" data-land-act="pass" class="py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 font-bold text-xs transition">放棄收購，結束回合</button>
             </div>
           </div>
@@ -6634,7 +6715,7 @@
           <div class="space-y-1">
             <div class="font-bold text-white">4. 台灣大富翁（購地問答、岔路與 AI 競爭）</div>
             <div class="pl-3 space-y-0.5 text-slate-300">
-              <div>1. <strong class="text-sky-300">3 題地方人文隨機問答</strong>：踩到無主地產時從題庫隨機抽 3 題（每題 15 秒）：答對 <strong class="text-amber-300">3 題享 6 折</strong>、答對 <strong class="text-sky-300">2 題享 8 折</strong>、答對 <strong class="text-emerald-300">1 題原價購入</strong>、0 題放棄；結算畫面 <strong class="text-amber-300">3 秒後自動關閉</strong>。</div>
+              <div>1. <strong class="text-sky-300">3 題地方人文隨機問答</strong>：踩到無主地產或收購對手地產時，皆從題庫隨機抽 3 題（每題 15 秒）：答對 <strong class="text-amber-300">3 題享 6 折</strong>、答對 <strong class="text-sky-300">2 題享 8 折</strong>、答對 <strong class="text-emerald-300">1 題原價購入</strong>、0 題放棄；結算畫面 <strong class="text-amber-300">3 秒後自動關閉</strong>。</div>
               <div>2. <strong class="text-sky-300">岔路與海空選路</strong>：經過橫貫公路或港口／機場時可選方向，若 <strong class="text-amber-300">3 秒未選擇將自動沿選項 A 前進</strong>。</div>
               <div>3. <strong class="text-violet-300">電腦全週期成長與依序行動</strong>：AI 同樣經歷 0～24 歲養成、年度調薪／每 5 年升遷與潛力覺醒，每 2 秒依序擲骰並參與問答購地、買賣台股、四階升級（🏠→🏢→🏰→👑）及買斷收購。</div>
               <div>4. 每年例行調薪；每逢 30、35、40…歲觸發職場升遷評核；非 SSR 達成「任 2 項內在 ≥ 120」或「淨資產 ≥ 3,000 萬元」可覺醒第 2 天賦挑戰 SSR。</div>
@@ -7349,16 +7430,10 @@
           playUpgradeSFX();
           playGridFX('upgrade', n, n, `⬆️ ${n.town === '琉球鄉' ? '小琉球' : n.town} 升級至 Lv.${n.level}！`);
         } else if (act === 'buyout' && p.cash >= price && n.ownerId != null && n.ownerId !== p.id) {
-          const prevOwner = game.players[n.ownerId];
-          p.cash -= price; recordTurnFlow(p.id, 'investNet', -price);
-          if (prevOwner) { prevOwner.cash += price; recordTurnFlow(prevOwner.id, 'investNet', price); }
-          n.ownerId = p.id;
-          pushLog(`💼 豪氣收購了 ${prevOwner ? prevOwner.name : '對手'} 的【${n.county}${n.town}】（Lv.${n.level}，花費 ${price} 萬）！`);
-          playBuyLandSFX();
-          playGridFX('buy', n, n, `💼 成功收購 ${n.town === '琉球鄉' ? '小琉球' : n.town}！`);
-          if (typeof confetti === 'function') confetti({ particleCount: 45, spread: 65, origin: { y: 0.6 } });
+          openBuyLandQuizModal(n, price, true);
+          return;
         }
-        if (act === 'upgrade' || act === 'buyout') {
+        if (act === 'upgrade') {
           game.busy = true;
           updatePhaseUI();
           setTimeout(() => finishPlayerTurnAndRunAI(), 1900);
