@@ -268,6 +268,7 @@
       <div class="min-w-0">
         <div class="flex items-center gap-1.5 sm:gap-2 min-w-0">
           <h1 class="text-sm sm:text-lg font-extrabold tracking-tight text-white truncate">台灣人生大富翁</h1>
+          <span id="version-pill" class="px-1.5 py-0.5 rounded-md text-[10px] sm:text-xs font-black bg-amber-500/20 text-amber-300 border border-amber-400/40 shrink-0 font-mono">V1.2.4</span>
           <span id="phase-pill" class="hidden sm:inline-block px-2 py-0.5 rounded-full text-xs font-bold bg-sky-500/20 text-sky-300 border border-sky-500/35 shrink-0">開局抽籤</span>
         </div>
         <p id="header-clock" class="hidden text-xs text-slate-400 truncate"></p>
@@ -1235,6 +1236,8 @@
       });
       if (ch.outer && ch.outer.charm >= 95) tags.push({ tier: 150, text: '🌟 氣質≥95（購地/收購92折·收租+10%·積分+150）' });
       else if (ch.outer && ch.outer.charm >= 85) tags.push({ tier: 120, text: '✨ 氣質≥85（購地/收購96折·收租+5%·積分+70）' });
+      if (ch.outer && ch.outer.stamina >= 95) tags.push({ tier: 150, text: '💪 體能≥95（半年耗損-2·擲骰必+1步·休息+8·積分+150）' });
+      else if (ch.outer && ch.outer.stamina >= 85) tags.push({ tier: 120, text: '🏃 體能≥85（半年耗損-1·35%擲骰+1步·休息+4·積分+70）' });
       if (cnt150 > 0) tags.unshift({ tier: 150, text: `👑 傳奇人物 ×${cnt150}（每半年代言 +${cnt150 * 15}萬 · 積分×${(1 + cnt150 * 0.12).toFixed(2)}）` });
       return tags;
     }
@@ -1726,7 +1729,9 @@
     }
 
     function openBuyLandQuizModal(n, baseBuyPrice, isBuyout = false) {
-      if (document.getElementById('quiz-stage-root')) return;
+      const gm = document.getElementById('game-modal');
+      if (gm && !gm.classList.contains('hidden') && document.getElementById('quiz-stage-root')) return;
+      try {
       const p = game.players[0];
       const questions = buildDistrictQuiz(n);
       const totalQ = questions.length;
@@ -1963,6 +1968,12 @@
         });
       };
       renderQuiz();
+      } catch (err) {
+        console.error('openBuyLandQuizModal error:', err);
+        closeModal(true);
+        pushLog('⚠️ 問答視窗載入異常，已自動結束本回合以防卡住。');
+        finishPlayerTurnAndRunAI();
+      }
     }
 
     let stockSectorFilter = 'all';
@@ -4049,13 +4060,20 @@
     function getCareerTrack(ch) {
       if (ch && ch.careerTrack && CAREER_TRACKS[ch.careerTrack]) return ch.careerTrack;
       if (!ch) return 'tech';
+      const stam = ch.outer ? ch.outer.stamina : 50;
+      const hlth = ch.outer ? ch.outer.health : 50;
+      const chm = ch.outer ? ch.outer.charm : 50;
+      const lks = ch.basic ? ch.basic.looks : 50;
       const scores = {
         tech: ch.inner ? ch.inner.intel : 50,
         finance: ch.inner ? ch.inner.finIQ : 50,
         pr: ch.inner ? ch.inner.social : 50,
-        art: Math.round(((ch.outer ? ch.outer.charm : 50) * 0.85) + ((ch.basic ? ch.basic.looks : 50) * 0.25)),
-        sports: ch.outer ? ch.outer.stamina : 50
+        art: Math.round(chm * (chm >= 95 ? 1.15 : chm >= 85 ? 1.05 : 0.90) + lks * 0.25),
+        sports: Math.round(stam * (stam >= 95 ? 1.25 : stam >= 85 ? 1.15 : 1.0) + (hlth >= 85 ? 6 : 0))
       };
+      if (ch._schoolTrack && scores[ch._schoolTrack] != null) {
+        scores[ch._schoolTrack] += 12;
+      }
       let best = 'tech', bestVal = -Infinity;
       Object.entries(scores).forEach(([k, v]) => {
         if (v > bestVal) { bestVal = v; best = k; }
@@ -4352,6 +4370,7 @@
           const rBtn = document.getElementById('btn-reroll-exam-ad');
           if (cBtn) cBtn.addEventListener('click', () => {
             applyFn(p);
+            if (tier >= 1 && (kind !== 'jr' || tier === 2)) p._schoolTrack = track;
             p.schoolName = schoolTitle;
             p.log.unshift(`${p.age}歲${examName}（🎲${roll}點）：錄取【${schoolTitle}】(${bonusDesc})`);
             game._lastNurtureFeedback = `🎓 ${examName}（🎲 ${roll}點）：恭喜錄取【${schoolTitle}】！${bonusDesc}`;
@@ -5224,6 +5243,7 @@
       for (let i = 0; i < veh.dice; i++) sum += 1 + Math.floor(Math.random() * 6);
       // Slight luck nudge
       if ((p.inner.luck >= 120 && Math.random() < 0.35) || (p.inner.luck >= 75 && Math.random() < 0.2)) sum += 1;
+      if (p.outer && (p.outer.stamina >= 95 || (p.outer.stamina >= 85 && Math.random() < 0.35))) sum += 1;
       return sum;
     }
 
@@ -5384,8 +5404,9 @@
       for (let i = 0; i < veh.dice; i++) diceRolls.push(1 + Math.floor(Math.random() * 6));
       let steps = diceRolls.reduce((a, b) => a + b, 0) + veh.bonus;
       const luckBonus = (((p.inner.luck >= 120 && Math.random() < 0.35) || (p.inner.luck >= 75 && Math.random() < 0.2) || (hasTalent(p, 'fast_mover') && Math.random() < 0.30))) ? 1 : 0;
-      steps += luckBonus;
-      const bonusNote = (veh.bonus > 0 ? ` + 車速${veh.bonus}` : '') + (luckBonus ? ' + 幸運1' : '');
+      const staminaBonus = (p.outer.stamina >= 95 || (p.outer.stamina >= 85 && Math.random() < 0.35)) ? 1 : 0;
+      steps += luckBonus + staminaBonus;
+      const bonusNote = (veh.bonus > 0 ? ` + 車速${veh.bonus}` : '') + (luckBonus ? ' + 幸運1' : '') + (staminaBonus ? ' + 體能1' : '');
       pushLog(`🎲 你搭乘【${veh.icon} ${veh.name}】擲出 ${steps} 步！`);
       playDiceRollAnim(diceRolls, `🎲 擲出 ${steps} 步！${bonusNote}`, () => {
         stepPlayerAlongGraph(p, steps);
@@ -5489,12 +5510,13 @@
       // 0. Special Tiles: 命運 / 機會 / 休息站
       if (n.tileKind === 'destiny' || n.tileKind === 'chance' || n.tileKind === 'rest') {
         if (n.tileKind === 'rest') {
-          p.outer.health = clamp(p.outer.health + 15);
+          const restHeal = 15 + (p.outer.stamina >= 95 ? 8 : p.outer.stamina >= 85 ? 4 : 0);
+          p.outer.health = clamp(p.outer.health + restHeal);
           p.inner.mindset = clampInner(p.inner.mindset + 5);
           if (p.inner.morality >= 120) { p.cash += 12; recordTurnFlow(p.id, 'otherNet', 12); pushLog('💖【善惡破120】公益回饋金 +12 萬元！'); }
           playChime(true);
-          pushLog('☕ 抵達【休息站】，喝杯台灣好茶放鬆充電，健康 +15、心態 +5！');
-          playGridFX('rest', n, n, '☕ 休息站充電！健康 +15');
+          pushLog(`☕ 抵達【休息站】，喝杯台灣好茶放鬆充電，健康 +${restHeal}、心態 +5！`);
+          playGridFX('rest', n, n, `☕ 休息站充電！健康 +${restHeal}`);
           game.busy = true;
           updatePhaseUI();
           setTimeout(() => finishPlayerTurnAndRunAI(), 1900);
@@ -5668,6 +5690,8 @@
       // Half-yearly health wear (increases slightly after age 40)
       let wear = p.age >= 40 ? (Math.random() < 0.45 ? 8 : 4) : (Math.random() < 0.40 ? 6 : 3);
       if (p.careerTrack === 'sports') wear = Math.max(1, Math.round(wear * 0.5));
+      if (p.outer.stamina >= 95) wear = Math.max(1, wear - 2);
+      else if (p.outer.stamina >= 85) wear = Math.max(1, wear - 1);
       p.outer.health = clamp(p.outer.health - wear, 0, 100);
       if (p.outer.health <= 0) {
         if (hasTalent(p, 'iron_will')) {
@@ -5837,8 +5861,9 @@
         let actionSummary = `抵達【${land.county} ${land.town}】`;
         if (land.tileKind && land.tileKind !== 'district') {
           if (land.tileKind === 'rest') {
-            ai.outer.health = clamp(ai.outer.health + 15);
-            actionSummary = '☕ 休息站休養 +15';
+            const aiRestHeal = 15 + (ai.outer && ai.outer.stamina >= 95 ? 8 : ai.outer && ai.outer.stamina >= 85 ? 4 : 0);
+            ai.outer.health = clamp(ai.outer.health + aiRestHeal);
+            actionSummary = `☕ 休息站休養 +${aiRestHeal}`;
           } else {
             const pool = land.tileKind === 'destiny' ? DESTINY_EVENTS : CHANCE_EVENTS;
             const ev = pool[Math.floor(Math.random() * pool.length)];
@@ -6558,6 +6583,8 @@
       if (closeBtn) closeBtn.classList.remove('hidden');
       stopQuizBGM();
       document.getElementById('game-modal').classList.add('hidden');
+      const mb = document.getElementById('modal-body');
+      if (mb) mb.innerHTML = '';
       const buyBtn = document.querySelector('[data-land-act="buy"]');
       if (buyBtn && game.players[0]) {
         const pr = Number(buyBtn.getAttribute('data-price') || 0);
@@ -6984,7 +7011,7 @@
       const page3Html = `
         <div class="rounded-2xl bg-gradient-to-br from-fuchsia-950/60 to-slate-900 border border-fuchsia-400/50 p-3.5 space-y-2 text-xs">
           <div class="text-sm font-black text-fuchsia-300">🔥 內在數值破百（120 / 135 / 150+）超凡境界獎勵</div>
-          <div class="text-slate-300">內在數值突破以下門檻將解鎖對應被動神技；此外外在<strong class="text-amber-300">氣質 ≥ 85／95</strong>也享有購地與收購 96／92 折、收租 +5%／+10% 與終局積分加成：</div>
+          <div class="text-slate-300">內在數值突破以下門檻將解鎖對應被動神技；外在<strong class="text-amber-300">氣質 ≥ 85／95</strong>享購地與收購 96／92 折、收租 +5%／+10% 與終局積分 +70／+150；<strong class="text-emerald-300">體能 ≥ 85／95</strong>享每半年健康耗損 -1／-2、擲骰 35%／必 +1 步、休息站額外回血 +4／+8 與終局積分 +70／+150：</div>
           <div class="grid grid-cols-1 sm:grid-cols-3 gap-2">
             <div class="bg-sky-500/15 border border-sky-400/40 rounded-xl p-2.5 space-y-1">
               <div class="font-black text-sky-300">✨ 120+ 大師境</div>
@@ -7153,7 +7180,8 @@
         const socialPts = Math.round(pl.inner.social * 1.0);
         const healthPts = Math.round(pl.outer.health * 1.1);
         const charmPts = (pl.outer && pl.outer.charm >= 95) ? 150 : (pl.outer && pl.outer.charm >= 85) ? 70 : 0;
-        const rawScore = net * 0.08 + props * 25 + pl.inner.mindset * 1.2 + pl.inner.social * 1.0 + pl.outer.health * 1.1 + charmPts;
+        const staminaPts = (pl.outer && pl.outer.stamina >= 95) ? 150 : (pl.outer && pl.outer.stamina >= 85) ? 70 : 0;
+        const rawScore = net * 0.08 + props * 25 + pl.inner.mindset * 1.2 + pl.inner.social * 1.0 + pl.outer.health * 1.1 + charmPts + staminaPts;
         const cnt130End = Object.values(pl.inner || {}).filter(v => v >= 150).length;
         const talentMult = hasTalent(pl, 'self_made') ? 1.35 : hasTalent(pl, 'late_bloomer') ? 1.25 : hasTalent(pl, 'street_smart') ? 1.20 : hasTalent(pl, 'night_owl') ? 1.18 : 1.0;
         const talentMultLabel = hasTalent(pl, 'self_made') ? '白手起家 ×1.35' : hasTalent(pl, 'late_bloomer') ? '大器晚成 ×1.25' : hasTalent(pl, 'street_smart') ? '草根韌性 ×1.20' : hasTalent(pl, 'night_owl') ? '苦讀翻身 ×1.18' : '無倍率 ×1.0';
@@ -7167,7 +7195,8 @@
           { label: '心態素質 (心態×1.2)', detail: `${pl.inner.mindset} × 1.2`, pts: mindsetPts },
           { label: '社交人脈 (社交×1.0)', detail: `${pl.inner.social} × 1.0`, pts: socialPts },
           { label: '健康長壽 (健康×1.1)', detail: `${pl.outer.health} × 1.1`, pts: healthPts },
-          ...(charmPts > 0 ? [{ label: '氣質風範加成', detail: `氣質 ${pl.outer.charm}`, pts: charmPts }] : [])
+          ...(charmPts > 0 ? [{ label: '氣質風範加成', detail: `氣質 ${pl.outer.charm}`, pts: charmPts }] : []),
+          ...(staminaPts > 0 ? [{ label: '體能極限加成', detail: `體能 ${pl.outer.stamina}`, pts: staminaPts }] : [])
         ];
         const maxPts = Math.max(...parts.map(x => x.pts));
 
